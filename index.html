@@ -201,7 +201,8 @@ button{transition:transform .12s,background .15s,opacity .15s}button:active{tran
 <section id="stage"><div id="grid"></div><div class="ctl" id="sctl"></div></section></main>
 <aside id="mem"></aside></div>
 <div id="toasts"></div><div id="lb"></div><div id="scrim"></div><div id="modal"></div><div id="pop"></div><input type="file" id="file" accept="image/*" hidden>
-<script type="module">import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {getFirestore,doc,setDoc,getDoc,addDoc,updateDoc,deleteDoc,collection,query,where,orderBy,limit,onSnapshot,arrayUnion,arrayRemove,documentId,FieldPath,getDocs,getCountFromServer} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {getStorage,ref,uploadBytes,getDownloadURL,deleteObject} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
@@ -447,7 +448,9 @@ $('#in').oninput=e=>{e.target.style.height='auto';e.target.style.height=e.target
 $('#snd').onclick=()=>send();$('#emo').onclick=e=>pickEmoji(e,x=>{$('#in').value+=x;$('#in').focus()});
 $('#att').onclick=async()=>{const d=await shrink(900);if(d&&await preview(d,'Pré-visualização'))send({img:d})};
 $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>2e6)return alert('A imagem pode ter até 2 MB.');
- const r=ref(sto,`img/${DM?'dm':S}/${Date.now()}_${f.name.replace(/\W/g,'_')}`);await uploadBytes(r,f);send({img:await getDownloadURL(r)})};// ---------- ajustes de áudio e vídeo ----------
+ const r=ref(sto,`img/${DM?'dm':S}/${Date.now()}_${f.name.replace(/\W/g,'_')}`);await uploadBytes(r,f);send({img:await getDownloadURL(r)})};
+
+// ---------- ajustes de áudio e vídeo ----------
 const DEF={mic:'',spk:'',cam:'',res:720,fps:30,ns:false,ec:true,agc:true,nsLvl:60,micVol:100,outVol:150,peers:{}};
 let CF={...DEF};try{CF={...DEF,...JSON.parse(localStorage.getItem('rs_cfg')||'{}')}}catch{}
 const saveCF=()=>{try{localStorage.setItem('rs_cfg',JSON.stringify(CF))}catch{}};
