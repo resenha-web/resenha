@@ -212,6 +212,7 @@ const cfg={apiKey:"AIzaSyBhjjQFaOWzmmblv54HWdeyVu5bYAs1Tnk",authDomain:"resenha-
 const ICE=[{urls:"stun:stun.l.google.com:19302"}];
 
 const $=s=>document.querySelector(s);
+document.title='Resenha v2';$('#auth .card').insertAdjacentHTML('beforeend','<small class="mute" style="text-align:center">v2 · imagens com pré-visualização</small>');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const md=s=>esc(s).replace(/:(\w{2,20}):/g,(m,n)=>{const e=emojis.find(x=>x.name===n);return e?`<img class="ce" src="${esc(e.url)}" alt=":${n}:">`:m}).replace(/```([\s\S]+?)```/g,'<pre>$1</pre>').replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/~~(.+?)~~/g,'<s>$1</s>').replace(/\|\|(.+?)\|\|/g,'<span class="sp" onclick="this.classList.toggle(\'on\')">$1</span>').replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/@(\w+)/g,'<span class="mn">@$1</span>').replace(/\n/g,'<br>');
 const UI=new URLSearchParams(location.search).get('ui');
