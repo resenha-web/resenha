@@ -325,12 +325,12 @@ function renderMem(){if(home)return;const on=mem.filter(u=>stOf(u)!=='invisible'
  $('#mem').innerHTML=`<h4>Online — ${on.length}</h4>${on.map(mrow).join('')}<h4>Offline — ${off.length}</h4>${off.map(mrow).join('')}`}
 setInterval(()=>mem.length&&renderMem(),30000);
 function renderMe(){if(!prof)return;const s=ST[prof.status||'online'];$('#me').innerHTML=`<div class="dot" style="--c:${s[1]}">${av(prof.name,prof.color,36,prof.photo)}</div><div class="nm"><b>${esc(prof.name)}</b><small class="mute">${s[0]}</small></div><button id="avset" title="Áudio e vídeo">🎛️</button><button id="set" title="Configurações">⚙️</button>`;
- $('#avset').onclick=openAV;$('#set').onclick=()=>{let col=prof.color,photo=prof.photo||'',banner=prof.banner||'';modal(`<h3>Seu perfil</h3><input id="pn" value="${esc(prof.name)}" maxlength="24"><input id="pb" value="${esc(prof.bio||'')}" maxlength="120" placeholder="Sobre você"><div class="row" style="justify-content:flex-start"><button class="btn ghost" id="up1">🖼️ Foto</button><button class="btn ghost" id="up2">🌄 Banner</button></div><select id="ps">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k===(prof.status||'online')?'selected':''}>${v[0]}</option>`).join('')}</select>
+ $('#avset').onclick=openAV;$('#set').onclick=()=>{let col=prof.color,photo=prof.photo||'',banner=prof.banner||'';modal(`<h3>Seu perfil</h3><input id="pn" value="${esc(prof.name)}" maxlength="24"><input id="pb" value="${esc(prof.bio||'')}" maxlength="120" placeholder="Sobre você"><div style="display:flex;gap:12px;align-items:center"><img id="pvp" ${photo?`src="${esc(photo)}"`:''} alt="" style="display:${photo?'block':'none'};width:64px;height:64px;border-radius:50%;object-fit:cover"><img id="pvb" ${banner?`src="${esc(banner)}"`:''} alt="" style="display:${banner?'block':'none'};flex:1;min-width:0;height:64px;border-radius:10px;object-fit:cover"></div><div class="row" style="justify-content:flex-start"><button class="btn ghost" id="up1">🖼️ Foto</button><button class="btn ghost" id="up2">🌄 Banner</button></div><select id="ps">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k===(prof.status||'online')?'selected':''}>${v[0]}</option>`).join('')}</select>
  <div class="row" id="pc" style="justify-content:flex-start">${[...COLS,...PLUS].map(c=>`<button class="sw ${c===col?'on':''}" style="background:${c}" data-c="${c}"></button>`).join('')}</div>
  <div class="row"><button class="btn bad" id="so">Sair da conta</button><button class="btn" id="sv">Salvar</button></div>`);
  $('#pc').onclick=e=>{if(e.target.dataset.c){col=e.target.dataset.c;document.querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',x.dataset.c===col))}};
- $('#up1').onclick=async()=>{const u=await uplData(192,192);if(u){photo=u;$('#up1').textContent='✅ Foto'}};
- $('#up2').onclick=async()=>{const u=await uplData(900,300);if(u){banner=u;$('#up2').textContent='✅ Banner'}};
+ $('#up1').onclick=async()=>{const u=await uplData(192,192);if(u){photo=u;$('#up1').textContent='✅ Foto';$('#pvp').src=u;$('#pvp').style.display='block'}};
+ $('#up2').onclick=async()=>{const u=await uplData(900,300);if(u){banner=u;$('#up2').textContent='✅ Banner';$('#pvb').src=u;$('#pvb').style.display='block'}};
  $('#so').onclick=async()=>{await leaveVoice();close();signOut(auth)};
  $('#sv').onclick=async()=>{const old=prof;prof={...prof,name:$('#pn').value.trim()||prof.name,status:$('#ps').value,color:col,photo,banner,bio:$('#pb').value.trim()};await updateDoc(doc(db,'users',me.uid),{name:prof.name,status:prof.status,color:col,photo,banner,bio:prof.bio,lastSeen:Date.now()});['photo','banner'].forEach(k=>old[k]&&old[k].startsWith('http')&&old[k]!==prof[k]&&deleteObject(ref(sto,old[k])).catch(()=>{}));close();renderMe()}}}
 
@@ -360,16 +360,24 @@ const uplData=(w,h,q=.78)=>new Promise(r=>{
    URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',q))};
   img.onerror=()=>{alert('Imagem inválida.');r(null)};img.src=u};
  i.click()});
+const shrink=(max,type='image/jpeg',q=.7)=>new Promise(r=>{
+ const i=document.createElement('input');i.type='file';i.accept='image/*';i.style.display='none';document.body.append(i);
+ i.onchange=()=>{const f=i.files[0];i.remove();if(!f)return r(null);
+  const img=new Image(),u=URL.createObjectURL(f);
+  img.onload=()=>{const s=Math.min(1,max/Math.max(img.width,img.height)),w=Math.round(img.width*s),h=Math.round(img.height*s),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);r(c.toDataURL(type,q))};
+  img.onerror=()=>{alert('Imagem inválida.');r(null)};img.src=u};
+ i.click()});
+const preview=(src,title,btn='Enviar')=>new Promise(r=>{modal(`<h3>${title}</h3><img src="${esc(src)}" alt="" style="max-width:100%;max-height:50vh;margin:auto;display:block;border-radius:12px;background:#000"><div class="row"><button class="btn ghost" id="pvx">Cancelar</button><button class="btn" id="pvo">${btn}</button></div>`);$('#pvx').onclick=()=>{close();r(false)};$('#pvo').onclick=()=>{close();r(true)}});
 const MAX=150;
-const rmMsg=async(r,m)=>{if(m.img)await deleteObject(ref(sto,m.img)).catch(()=>{});await deleteDoc(r)};
+const rmMsg=async(r,m)=>{if(m.img&&m.img.startsWith('http'))await deleteObject(ref(sto,m.img)).catch(()=>{});await deleteDoc(r)};
 async function prune(){try{const col=collection(db,...cpath('messages'));const n=(await getCountFromServer(col)).data().count;if(n<=MAX)return;
  for(const d of (await getDocs(query(col,orderBy('at','asc'),limit(n-MAX)))).docs)await rmMsg(d.ref,d.data())}catch(e){console.warn(e)}}
 async function dropChan(cid,sid=S){for(const d of (await getDocs(collection(db,'servers',sid,'channels',cid,'messages'))).docs)await rmMsg(d.ref,d.data());await deleteDoc(doc(db,'servers',sid,'channels',cid))}
 async function wipeServer(){const sid=S,code=srv.code;for(const c of chans)await dropChan(c.id,sid);
- for(const d of (await getDocs(collection(db,'servers',sid,'emojis'))).docs){await deleteObject(ref(sto,d.data().url)).catch(()=>{});await deleteDoc(d.ref)}
+ for(const d of (await getDocs(collection(db,'servers',sid,'emojis'))).docs){if(d.data().url.startsWith('http'))await deleteObject(ref(sto,d.data().url)).catch(()=>{});await deleteDoc(d.ref)}
  await deleteDoc(doc(db,'invites',code)).catch(()=>{});await deleteDoc(doc(db,'servers',sid))}
 async function addEmoji(){const n=await ask('Nome do emoji','','ex.: gato_feliz','Continuar');if(!n)return;const nm=n.replace(/\W/g,'').slice(0,20);if(nm.length<2)return alert('Use pelo menos 2 letras ou números.');
- const u=await upl(`emoji/${S}/`,'image/*',3e5);if(u)await addDoc(collection(db,'servers',S,'emojis'),{name:nm,url:u})}
+ const u=await shrink(64,'image/png');if(u&&await preview(u,'Novo emoji :'+nm+':','Adicionar'))await addDoc(collection(db,'servers',S,'emojis'),{name:nm,url:u})}
 $('#mem').onclick=e=>{const r=e.target.closest('[data-u]');if(r)card(mem.find(u=>u.id===r.dataset.u))};
 function card(u){if(!u)return;const s=ST[stOf(u)];modal(`<div style="margin:-28px -28px 0;height:90px;border-radius:18px 18px 0 0;background:${u.banner?`url(${esc(u.banner)}) center/cover`:u.color}"></div>
  <div style="margin-top:-52px;width:max-content;border:5px solid var(--bg2);border-radius:50%">${av(u.name,u.color,80,u.photo)}</div><h3 style="${nc(u.color)}">${esc(u.name)}</h3><small class="mute">${s[0]}</small>${u.bio?`<p>${esc(u.bio)}</p>`:''}<div class="row"><button class="btn ghost" id="mx">Fechar</button>${u.id!==me.uid?'<button class="btn" id="dmb">💬 Enviar mensagem</button>':''}</div>`);$('#mx').onclick=close;const dmb=$('#dmb');if(dmb)dmb.onclick=()=>openDM(u.id)}
@@ -436,7 +444,7 @@ $('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(
 $('#in').oninput=e=>{e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+'px';
  if(Date.now()-lastType>3000){lastType=Date.now();setDoc(doc(db,...cpath('typing',me.uid)),{name:prof.name,at:Date.now()})}};
 $('#snd').onclick=()=>send();$('#emo').onclick=e=>pickEmoji(e,x=>{$('#in').value+=x;$('#in').focus()});
-$('#att').onclick=()=>$('#file').click();
+$('#att').onclick=async()=>{const d=await shrink(900);if(d&&await preview(d,'Pré-visualização'))send({img:d})};
 $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>2e6)return alert('A imagem pode ter até 2 MB.');
  const r=ref(sto,`img/${DM?'dm':S}/${Date.now()}_${f.name.replace(/\W/g,'_')}`);await uploadBytes(r,f);send({img:await getDownloadURL(r)})};// ---------- ajustes de áudio e vídeo ----------
 const DEF={mic:'',spk:'',cam:'',res:720,fps:30,ns:false,ec:true,agc:true,nsLvl:60,micVol:100,outVol:150,peers:{}};
