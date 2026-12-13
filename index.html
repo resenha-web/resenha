@@ -75,6 +75,18 @@ main{position:relative;display:flex;flex-direction:column;min-width:0;background
 .tile .av{box-shadow:0 8px 24px #0006}
 .tile.sp1{box-shadow:0 0 0 3px var(--ok),0 0 28px #3ddc9566}
 .tile.sp1 .av{box-shadow:0 0 0 4px var(--ok),0 0 26px #3ddc97aa;animation:talk 1s ease-in-out infinite}
+#grid.screen-share{display:grid;grid-template-columns:minmax(0,1fr) 184px;grid-template-rows:minmax(0,1fr);align-items:stretch;overflow:hidden}
+#grid.screen-share .tile.screen-main{grid-column:1;grid-row:1;min-height:0;height:100%;border-radius:18px}
+#grid.screen-share .tile.screen-main video{object-fit:contain}
+#grid.screen-share .tile.screen-small{grid-column:2;min-height:110px;height: min(150px,22vh)}
+#grid.screen-share .tile.screen-small video{object-fit:contain}
+#grid.screen-share .tile.screen-small .av{width:42px!important;height:42px!important}
+.gifmsg{display:block;max-width:min(420px,100%);max-height:340px;object-fit:contain;border-radius:10px;margin-top:6px;border:1px solid var(--line)}
+.tenor-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:48vh;overflow:auto}
+.tenor-results button{background:var(--bg3);border-radius:10px;overflow:hidden;min-width:0}
+.tenor-results img{display:block;width:100%;height:110px;object-fit:cover}
+.friendreq{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px;background:var(--bg3);margin:6px 0}
+@media(max-width:820px){#grid.screen-share{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;overflow:auto}#grid.screen-share .tile.screen-main{grid-column:1;grid-row:1;min-height:220px;height:auto}#grid.screen-share .tile.screen-small{grid-column:auto;grid-row:2;min-height:100px;height:120px}}
 @keyframes talk{50%{box-shadow:0 0 0 7px #3ddc9777,0 0 34px #3ddc97cc}}
 .ctl{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.ctl button{background:var(--hov);border-radius:12px;padding:9px 13px}.ctl button.off{background:var(--bad)}.ctl button.on{background:var(--ok);color:#06241a}
 #mem{background:var(--bg2);border-left:1px solid var(--line);padding:16px 12px;overflow:auto}#mem h4{color:var(--mu);text-transform:uppercase;letter-spacing:.08em;font-size:11px;margin:10px 6px 6px}
@@ -148,7 +160,7 @@ html.phone,.phone body,.phone #app{height:var(--vh,100dvh)}
 <div id="app"><nav id="rail"></nav>
 <aside id="side"><header id="sh"></header><div id="chans"></div><div id="vbar"></div><div id="me"></div></aside>
 <main><header id="ch"></header><section id="msgs"></section><div id="typ"></div><button id="jump" title="Ir para as mensagens novas">↓</button>
-<footer id="comp"><div id="rb"></div><button class="ib" id="att" title="Enviar imagem">📎</button><textarea id="in" rows="1" maxlength="4000" placeholder="Mensagem"></textarea><button class="ib" id="emo" title="Emoji">😊</button><button class="ib send" id="snd" title="Enviar">➤</button></footer>
+<footer id="comp"><div id="rb"></div><button class="ib" id="att" title="Enviar imagem">📎</button><textarea id="in" rows="1" maxlength="4000" placeholder="Mensagem"></textarea><button class="ib" id="emo" title="Emoji">😊</button><button class="ib" id="gif" title="Buscar GIF no Tenor">GIF</button><button class="ib send" id="snd" title="Enviar">➤</button></footer>
 <section id="stage"><div id="grid"></div><div class="ctl" id="sctl"></div></section></main>
 <aside id="mem"></aside></div>
 <div id="toasts"></div><div id="lb"></div><div id="scrim"></div><div id="modal"></div><div id="pop"></div><input type="file" id="file" accept="image/*" hidden>
@@ -427,14 +439,21 @@ auth && onAuthStateChanged(auth, async u => {
   const r = doc(db, 'users', u.uid);
   let s = await getDoc(r);
   if (!s.exists()) {
+    const base = (u.displayName || (u.email ? u.email.split('@')[0] : 'usuario')).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 13) || 'usuario';
     await setDoc(r, {
       name: u.displayName || (u.email ? u.email.split('@')[0] : 'Usuário'),
+      username: base + '_' + u.uid.slice(0, 5).toLowerCase(),
       color: COLS[Math.random() * 7 | 0],
       status: 'online',
       lastSeen: Date.now()
     });
   }
   prof = (await getDoc(r)).data();
+  if (!prof.username) {
+    const base = (prof.name || 'usuario').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 13) || 'usuario';
+    prof.username = base + '_' + u.uid.slice(0, 5).toLowerCase();
+    await updateDoc(r, { username: prof.username });
+  }
   $('#auth').style.display = 'none';
   $('#app').classList.add('on');
   if (isPhone()) document.body.classList.add('nav');
@@ -443,6 +462,7 @@ auth && onAuthStateChanged(auth, async u => {
   setInterval(beat, 30000);
   renderMe();
   listenDMs();
+  listenFriendRequests();
   onSnapshot(query(collection(db, 'servers'), where('members', 'array-contains', u.uid)), snap => {
     servers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderRail();
@@ -668,11 +688,11 @@ setInterval(() => mem.length && renderMem(), 30000);
 function renderMe() {
   if (!prof) return;
   const s = ST[prof.status || 'online'];
-  $('#me').innerHTML = `<div class="dot" style="--c:${s[1]}">${av(prof.name, prof.color, 36, prof.photo)}</div><div class="nm"><b>${esc(prof.name)}</b><small class="mute">${s[0]}</small></div><button id="avset" title="Áudio e vídeo">🎛️</button><button id="set" title="Configurações">⚙️</button>`;
+  $('#me').innerHTML = `<div class="dot" style="--c:${s[1]}">${av(prof.name, prof.color, 36, prof.photo)}</div><div class="nm"><b>${esc(prof.name)}</b><small class="mute">@${esc(prof.username || 'sem_username')} · ${s[0]}</small></div><button id="avset" title="Áudio e vídeo">🎛️</button><button id="set" title="Configurações">⚙️</button>`;
   $('#avset').onclick = openAV;
   $('#set').onclick = () => {
     let col = prof.color, photo = prof.photo || '', banner = prof.banner || '';
-    modal(`<h3>Seu perfil</h3><input id="pn" value="${esc(prof.name)}" maxlength="24"><input id="pb" value="${esc(prof.bio || '')}" maxlength="120" placeholder="Sobre você"><div style="display:flex;gap:12px;align-items:center"><img id="pvp" ${photo ? `src="${esc(photo)}"` : ''} alt="" style="display:${photo ? 'block' : 'none'};width:64px;height:64px;border-radius:50%;object-fit:cover"><img id="pvb" ${banner ? `src="${esc(banner)}"` : ''} alt="" style="display:${banner ? 'block' : 'none'};flex:1;min-width:0;height:64px;border-radius:10px;object-fit:cover"></div><div class="row" style="justify-content:flex-start"><button class="btn ghost" id="up1">🖼️ Foto</button><button class="btn ghost" id="up2">🌄 Banner</button></div><select id="ps">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${k === (prof.status || 'online') ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+    modal(`<h3>Seu perfil</h3><input id="pn" value="${esc(prof.name)}" maxlength="24" placeholder="Nome de exibição"><label class="mute">Username único (para receber solicitações)</label><input id="pu" value="${esc(prof.username || '')}" maxlength="20" placeholder="seu_username"><input id="pb" value="${esc(prof.bio || '')}" maxlength="120" placeholder="Sobre você"><div style="display:flex;gap:12px;align-items:center"><img id="pvp" ${photo ? `src="${esc(photo)}"` : ''} alt="" style="display:${photo ? 'block' : 'none'};width:64px;height:64px;border-radius:50%;object-fit:cover"><img id="pvb" ${banner ? `src="${esc(banner)}"` : ''} alt="" style="display:${banner ? 'block' : 'none'};flex:1;min-width:0;height:64px;border-radius:10px;object-fit:cover"></div><div class="row" style="justify-content:flex-start"><button class="btn ghost" id="up1">🖼️ Foto</button><button class="btn ghost" id="up2">🌄 Banner</button></div><select id="ps">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${k === (prof.status || 'online') ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
       <div class="row" id="pc" style="justify-content:flex-start">${[...COLS, ...PLUS].map(c => `<button class="sw ${c === col ? 'on' : ''}" style="background:${c}" data-c="${c}"></button>`).join('')}</div>
       <div class="row"><button class="btn bad" id="so">Sair da conta</button><button class="btn" id="sv">Salvar</button></div>`);
     $('#pc').onclick = e => {
@@ -692,8 +712,12 @@ function renderMe() {
     $('#so').onclick = async () => { await leaveVoice(); close(); signOut(auth); };
     $('#sv').onclick = async () => {
       const old = prof;
-      prof = { ...prof, name: $('#pn').value.trim() || prof.name, status: $('#ps').value, color: col, photo, banner, bio: $('#pb').value.trim() };
-      await updateDoc(doc(db, 'users', me.uid), { name: prof.name, status: prof.status, color: col, photo, banner, bio: prof.bio, lastSeen: Date.now() });
+      const username = ($('#pu').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '')).slice(0, 20);
+      if (username.length < 3) return alert('O username precisa ter pelo menos 3 caracteres (letras, números e _).');
+      const taken = await getDocs(query(collection(db, 'users'), where('username', '==', username)));
+      if (taken.docs.some(d => d.id !== me.uid)) return alert('Esse username já está em uso. Escolha outro.');
+      prof = { ...prof, username, name: $('#pn').value.trim() || prof.name, status: $('#ps').value, color: col, photo, banner, bio: $('#pb').value.trim() };
+      await updateDoc(doc(db, 'users', me.uid), { username, name: prof.name, status: prof.status, color: col, photo, banner, bio: prof.bio, lastSeen: Date.now() });
       ['photo', 'banner'].forEach(k => old[k] && old[k].startsWith('http') && old[k] !== prof[k] && deleteObject(ref(sto, old[k])).catch(() => {}));
       close();
       renderMe();
@@ -799,6 +823,34 @@ function card(u) {
   if (dmb) dmb.onclick = () => openDM(u.id);
 }
 
+// ---------- amizade por username ----------
+let incomingRequests = [], outgoingRequests = [], unFriendIn = null, unFriendOut = null;
+function listenFriendRequests() {
+  if (unFriendIn) unFriendIn(); if (unFriendOut) unFriendOut();
+  unFriendIn = onSnapshot(query(collection(db, 'friendRequests'), where('to', '==', me.uid)), sn => { incomingRequests = sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.status === 'pending'); if (home) renderSide(); });
+  unFriendOut = onSnapshot(query(collection(db, 'friendRequests'), where('from', '==', me.uid)), sn => { outgoingRequests = sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.status === 'pending'); });
+}
+async function addFriendByUsername() {
+  const raw = await ask('Adicionar amigo', '', 'username (sem @)', 'Buscar');
+  if (!raw) return; const username = raw.replace(/^@/, '').trim().toLowerCase();
+  if (username === (prof.username || '').toLowerCase()) return alert('Esse é o seu próprio username.');
+  const found = await getDocs(query(collection(db, 'users'), where('username', '==', username)));
+  if (found.empty) return alert('Nenhum usuário encontrado com esse username. Peça para a pessoa configurar um username no perfil.');
+  const target = found.docs[0], data = target.data();
+  if (incomingRequests.some(r => r.from === target.id)) return alert('Essa pessoa já enviou uma solicitação para você. Abra as solicitações para aceitar.');
+  const id = me.uid + '_' + target.id;
+  if (outgoingRequests.some(r => r.to === target.id)) return alert('Você já enviou uma solicitação para essa pessoa.');
+  await setDoc(doc(db, 'friendRequests', id), { from: me.uid, to: target.id, fromName: prof.name, fromUsername: prof.username || '', toName: data.name || username, status: 'pending', at: Date.now() });
+  toast('Solicitação enviada para @' + username + '.');
+}
+async function showFriendRequests() {
+  const rows = await Promise.all(incomingRequests.map(async r => { const u = await getDoc(doc(db, 'users', r.from)); return { ...r, user: u.data() || {} }; }));
+  modal(`<h3>Solicitações de amizade</h3>${rows.length ? rows.map(r => `<div class="friendreq"><span style="flex:1"><b>${esc(r.user.name || r.fromName || 'Usuário')}</b><small class="mute">@${esc(r.user.username || r.fromUsername || '')}</small></span><button class="btn" data-accept="${r.id}">Aceitar</button><button class="btn ghost" data-reject="${r.id}">Recusar</button></div>`).join('') : '<p class="mute">Nenhuma solicitação recebida.</p>'}<div class="row"><button class="btn ghost" id="frclose">Fechar</button></div>`);
+  $('#frclose').onclick = close;
+  $('#modal').querySelectorAll('[data-accept]').forEach(b => b.onclick = async () => { const r = incomingRequests.find(x => x.id === b.dataset.accept); if (!r) return; await updateDoc(doc(db, 'friendRequests', r.id), { status: 'accepted', acceptedAt: Date.now() }); close(); await openDM(r.from); toast('Amizade aceita!'); });
+  $('#modal').querySelectorAll('[data-reject]').forEach(b => b.onclick = async () => { await updateDoc(doc(db, 'friendRequests', b.dataset.reject), { status: 'rejected' }); showFriendRequests(); });
+}
+
 // ---------- direct messages ----------
 function listenDMs() {
   un('dm');
@@ -828,13 +880,15 @@ function openHome() {
   $('#mem').innerHTML = '';
 }
 function renderDMs() {
-  $('#sh').innerHTML = '<b>Mensagens diretas</b><button data-h="back" class="bk">✕</button>';
+  $('#sh').innerHTML = '<b>Mensagens diretas</b><span><button id="addfriend" title="Adicionar amigo por username">＋</button><button id="friendin" title="Solicitações de amizade">👥' + (incomingRequests.length ? ' ' + incomingRequests.length : '') + '</button><button data-h="back" class="bk">✕</button></span>';
+  $('#addfriend').onclick = addFriendByUsername;
+  $('#friendin').onclick = showFriendRequests;
   $('#chans').innerHTML = dms.length
     ? dms.map(d => {
         const o = d.members.find(x => x !== me.uid), u = uc[o] || {};
         return `<div class="chn ${DM && DM.id === d.id ? 'on' : ''}" data-dm="${o}">${av(u.name || '?', u.color || '#666', 30, u.photo)}<span>${esc(u.name || '…')}</span></div>`;
       }).join('')
-    : '<p class="mute" style="padding:14px">Nenhuma conversa ainda. Clique no perfil de alguém em um servidor e escolha "Enviar mensagem".</p>';
+    : '<p class="mute" style="padding:14px">Nenhuma conversa ainda. Adicione amigos pelo botão ＋ ou abra o perfil de alguém.</p>';
   renderVbar();
 }
 function renderDMCard() {
@@ -929,7 +983,7 @@ function renderMsgs() {
     const rx = Object.entries(m.reactions || {}).filter(([, u]) => u.length);
     h += `<div class="m ${g ? 'g' : ''} ${sel === m.id ? 'sel' : ''} ${m.text && prof && m.text.toLowerCase().includes('@' + prof.name.toLowerCase()) ? 'men' : ''}" data-id="${m.id}">${m.reply ? `<div class="rp">↪ <b>${esc(m.reply.name)}</b> ${esc(m.reply.text.slice(0, 70))}</div>` : ''}
       ${g ? '<div class="sp0"></div>' : `<span class="ua w" data-uid="${m.uid}">${av(m.name, m.color, 40, (mem.find(u => u.id === m.uid) || uc[m.uid] || {}).photo)}</span>`}<div class="mb">${g ? '' : `<b class="ua" data-uid="${m.uid}" style="${nc(m.color)}">${esc(m.name)}</b><time>${time(m.at)}</time>`}
-      ${m.text ? `<div class="tx">${md(m.text)}${m.edited ? ' <small class="mute">(editado)</small>' : ''}</div>` : ''}${m.img ? `<img src="${esc(m.img)}" alt="">` : ''}${m.file ? `<a class="fl" href="${esc(m.file.url)}" target="_blank" rel="noopener">📄 ${esc(m.file.name)}</a>` : ''}
+      ${m.text ? `<div class="tx">${md(m.text)}${m.edited ? ' <small class="mute">(editado)</small>' : ''}</div>` : ''}${m.img ? `<img src="${esc(m.img)}" alt="">` : ''}${m.gif ? `<a href="${esc(m.gif)}" target="_blank" rel="noopener"><img class="gifmsg" src="${esc(m.gif)}" alt="GIF" loading="lazy"></a>` : ''}${m.file ? `<a class="fl" href="${esc(m.file.url)}" target="_blank" rel="noopener">📄 ${esc(m.file.name)}</a>` : ''}
       ${rx.length ? `<div class="rx">${rx.map(([e, u]) => `<button class="${u.includes(me.uid) ? 'me' : ''}" data-e="${esc(e)}">${md(e)} ${u.length}</button>`).join('')}</div>` : ''}</div>
       <div class="tools"><button data-a="react">😊</button><button data-a="reply">↩️</button>${m.uid === me.uid ? '<button data-a="edit">✏️</button>' : ''}${m.uid === me.uid || (!C.dm && srv && srv.ownerId === me.uid) ? '<button data-a="del">🗑️</button>' : ''}</div></div>`;
   }
@@ -974,7 +1028,7 @@ const renderReply = () => {
 
 async function send(extra = {}) {
   const t = $('#in').value.trim();
-  if (!t && !extra.img && !extra.file) return;
+  if (!t && !extra.img && !extra.gif && !extra.file) return;
   $('#in').value = '';
   $('#in').style.height = '';
   await addDoc(collection(db, ...cpath('messages')), {
@@ -998,6 +1052,28 @@ $('#in').oninput = e => {
 };
 $('#snd').onclick = () => send();
 $('#emo').onclick = e => pickEmoji(e, x => { $('#in').value += x; $('#in').focus(); });
+async function openTenor() {
+  let key = CF.tenorKey || '';
+  modal(`<h3>🎞️ GIFs do Tenor</h3><input id="tenorq" placeholder="Pesquisar GIFs…" autocomplete="off"><div class="row" style="justify-content:flex-start"><input id="tenorkey" placeholder="Tenor API key" value="${esc(key)}"><button class="btn ghost" id="tenorsave">Salvar chave</button></div><small class="mute">A busca usa a API oficial do Tenor. Configure sua API key uma vez para habilitar os resultados.</small><div id="tenorstatus" class="mute">Digite algo para pesquisar.</div><div id="tenorresults" class="tenor-results"></div><div class="row"><button class="btn ghost" id="tenorclose">Fechar</button></div>`);
+  const search = async () => {
+    const q = $('#tenorq').value.trim(), k = $('#tenorkey').value.trim();
+    if (!q) return; if (!k) { $('#tenorstatus').textContent = 'Adicione sua Tenor API key para pesquisar.'; return; }
+    $('#tenorstatus').textContent = 'Pesquisando…'; $('#tenorresults').innerHTML = '';
+    try {
+      const url = 'https://tenor.googleapis.com/v2/search?q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(k) + '&client_key=resenha_web&limit=18&media_filter=tinygif,gif';
+      const data = await (await fetch(url)).json();
+      if (!Array.isArray(data.results)) throw new Error(data.error?.message || 'Resposta inválida do Tenor');
+      $('#tenorstatus').textContent = data.results.length ? 'Escolha um GIF para enviar.' : 'Nenhum GIF encontrado.';
+      $('#tenorresults').innerHTML = data.results.map(x => { const m = x.media_formats?.tinygif || x.media_formats?.gif; const full = x.media_formats?.gif || m; return m && full ? `<button data-gif="${esc(full.url)}" title="${esc(x.content_description || 'GIF')}"><img src="${esc(m.url)}" alt="GIF"></button>` : ''; }).join('');
+    } catch (e) { $('#tenorstatus').textContent = 'Erro ao buscar GIFs: ' + e.message; }
+  };
+  $('#tenorsave').onclick = () => { CF.tenorKey = $('#tenorkey').value.trim(); key = CF.tenorKey; saveCF(); toast('Chave do Tenor salva neste dispositivo.'); };
+  $('#tenorq').onkeydown = e => { if (e.key === 'Enter') search(); };
+  $('#tenorq').oninput = () => { clearTimeout(window.__tenorTimer); window.__tenorTimer = setTimeout(search, 500); };
+  $('#tenorresults').onclick = e => { const b = e.target.closest('[data-gif]'); if (!b) return; const url = b.dataset.gif; close(); send({ gif: url }); };
+  $('#tenorclose').onclick = close;
+}
+$('#gif').onclick = openTenor;
 $('#att').onclick = async () => { const d = await shrink(900); if (d && await preview(d, 'Pré-visualização')) send({ img: d }); };
 $('#file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -1009,7 +1085,7 @@ $('#file').onchange = async e => {
 };
 
 // ---------- ajustes de áudio e vídeo ----------
-const DEF = { mic: '', spk: '', cam: '', res: 720, fps: 30, ns: false, ec: true, agc: true, nsLvl: 60, micVol: 100, outVol: 150, peers: {} };
+const DEF = { mic: '', spk: '', cam: '', res: 720, fps: 30, shareFps: 30, ns: false, ec: true, agc: true, nsLvl: 60, micVol: 100, outVol: 150, peers: {} };
 let CF = { ...DEF };
 try { CF = { ...DEF, ...JSON.parse(localStorage.getItem('rs_cfg') || '{}') }; } catch {}
 const saveCF = () => { try { localStorage.setItem('rs_cfg', JSON.stringify(CF)); } catch {} };
@@ -1121,6 +1197,7 @@ async function openAV() {
     <label class="rg">Volume geral das chamadas <span id="ovl">${CF.outVol}%</span><input id="ov" type="range" min="0" max="300" value="${CF.outVol}"></label>
     <b>Câmera</b><select id="sc">${opt('videoinput', 'cam')}</select>
     <div class="row" style="justify-content:flex-start"><select id="sr" style="width:auto">${[360, 480, 720, 1080].map(r => `<option value="${r}" ${CF.res == r ? 'selected' : ''}>${r}p</option>`).join('')}</select><select id="sf" style="width:auto">${[15, 30, 60].map(f => `<option value="${f}" ${CF.fps == f ? 'selected' : ''}>${f} fps</option>`).join('')}</select><button class="btn ghost" id="tc">Testar câmera</button></div>
+    <label class="rg">FPS ao compartilhar tela <span id="sfl">${CF.shareFps || 30} FPS</span><select id="sfs"><option value="15" ${CF.shareFps == 15 ? 'selected' : ''}>15 FPS</option><option value="30" ${CF.shareFps == 30 ? 'selected' : ''}>30 FPS</option><option value="60" ${CF.shareFps == 60 ? 'selected' : ''}>60 FPS</option></select></label>
     <video id="pv" muted playsinline autoplay style="display:none;width:100%;border-radius:12px;background:#000"></video>
     ${peers.length ? '<b>Volume de cada pessoa</b>' + peers.map(id => `<label class="rg">${esc((V.info[id] || {}).name || '…')} <span>${CF.peers[id] ?? 100}%</span><input data-p="${id}" type="range" min="0" max="300" value="${CF.peers[id] ?? 100}"></label>`).join('') : ''}
     <div class="row"><button class="btn" id="mx">Pronto</button></div>`);
@@ -1140,6 +1217,7 @@ async function openAV() {
   $('#sc').onchange = e => { CF.cam = e.target.value; camChg(); };
   $('#sr').onchange = e => { CF.res = +e.target.value; camChg(); };
   $('#sf').onchange = e => { CF.fps = +e.target.value; camChg(); };
+  $('#sfs').onchange = e => { CF.shareFps = +e.target.value; $('#sfl').textContent = CF.shareFps + ' FPS'; saveCF(); };
   $('#tc').onclick = prev;
   m.querySelectorAll('[data-p]').forEach(i => i.oninput = e => {
     CF.peers[i.dataset.p] = +e.target.value;
@@ -1186,7 +1264,7 @@ async function joinVoice(cid) {
   V = { s: S, cid, stream, raw, ac, src, mg, an, out, ns, peers: {}, info: {}, tiles: {}, local: new MediaStream(), un: [], muted: false, deaf: false, vt: null, t0: Date.now() };
   applyAudio();
   ac.resume && ac.resume();
-  const mine = () => setDoc(doc(db, ...vp('voice', me.uid)), { uid: me.uid, name: prof.name, color: prof.color, photo: prof.photo || '', t: Date.now(), muted: !!(V && V.muted), deaf: !!(V && V.deaf) });
+  const mine = () => setDoc(doc(db, ...vp('voice', me.uid)), { uid: me.uid, name: prof.name, color: prof.color, photo: prof.photo || '', t: Date.now(), muted: !!(V && V.muted), deaf: !!(V && V.deaf), sharing: !!(V && V.kind === 'scr') });
   V.mine = mine;
   await mine();
   V.hb = setInterval(mine, 20000);
@@ -1283,7 +1361,9 @@ async function leaveVoice() {
 async function setVideo(kind, force) {
   if (!V) return;
   const had = !!V.vt, prev = V.kind;
+  const screenSound = (on) => { try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = on ? 740 : 440; g.gain.setValueAtTime(.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(.08, a.currentTime + .025); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .18); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .2); o.onended = () => a.close(); } catch {} };
   if (V.vt) {
+    if (V.shareAudio) { try { V.local.removeTrack(V.shareAudio); V.stream.removeTrack(V.shareAudio); Object.values(V.peers).forEach(p => { const sender = p.pc.getSenders().find(x => x.track === V.shareAudio); if (sender) p.pc.removeTrack(sender); }); } catch {} V.shareAudio.stop(); V.shareAudio = null; }
     V.vt.stop();
     V.local.getTracks().forEach(t => V.local.removeTrack(t));
     Object.values(V.peers).forEach(p => { if (p.vs) { p.pc.removeTrack(p.vs); p.vs = null; } });
@@ -1293,22 +1373,30 @@ async function setVideo(kind, force) {
     try {
       const s = kind === 'cam'
         ? await navigator.mediaDevices.getUserMedia({ video: camC() })
-        : await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } } });
+        : await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: CF.shareFps || 30, max: CF.shareFps || 30 } }, audio: true });
       const tr = s.getVideoTracks()[0];
+      if (kind === 'scr') tr.contentHint = 'detail';
       V.vt = tr;
       V.kind = kind;
+      if (kind === 'scr') { const at = s.getAudioTracks()[0]; if (at) { V.shareAudio = at; V.stream.addTrack(at); Object.values(V.peers).forEach(p => p.pc.addTrack(at, V.stream)); } }
+      if (V.mine) V.mine();
+      if (kind === 'scr') screenSound(true);
       tr.onended = () => V && V.vt === tr && setVideo(null);
       V.local.addTrack(tr);
       Object.values(V.peers).forEach(p => p.vs = p.pc.addTrack(tr, V.stream));
     } catch {}
   }
   for (const id in V.peers) offer(id);
+  if (V && V.mine) V.mine();
+  if (prev === 'scr' && kind !== 'scr') screenSound(false);
   renderStage(); renderVbar();
 }
 
 function renderStage() {
   if (!V || !C || C.id !== V.cid || V.s !== S) return;
   const g = $('#grid'), ids = [me.uid, ...Object.keys(V.peers)];
+  const sharingId = V.kind === 'scr' ? me.uid : ids.find(id => id !== me.uid && V.info[id]?.sharing) || null;
+  g.classList.toggle('screen-share', !!sharingId);
   for (const k in V.tiles) if (!ids.includes(k)) { V.tiles[k].remove(); delete V.tiles[k]; }
   for (const id of ids) {
     let t = V.tiles[id];
@@ -1320,8 +1408,11 @@ function renderStage() {
       g.append(t);
     }
     const i = V.info[id] || { name: '…', color: '#666' }, s = id === me.uid ? V.local : V.peers[id].stream, v = t.querySelector('video');
+    t.classList.toggle('screen-main', id === sharingId); t.classList.toggle('screen-small', !!sharingId && id !== sharingId);
     if (v.srcObject !== s) v.srcObject = s;
     v.muted = true;
+    if (!v.dataset.ratioHook) { v.dataset.ratioHook = '1'; v.onloadedmetadata = () => { if (v.videoWidth && v.videoHeight) t.style.setProperty('--video-ratio', v.videoWidth + '/' + v.videoHeight); }; }
+    if (v.videoWidth && v.videoHeight) t.style.aspectRatio = v.videoWidth + ' / ' + v.videoHeight;
     t.classList.toggle('vid', !!s && s.getVideoTracks().some(x => x.readyState === 'live' && !x.muted));
     t.querySelector('.a').innerHTML = av(i.name, i.color, 72, i.photo);
     t.querySelector('.nm').textContent = i.name + (id === me.uid ? ' (você)' : '');
