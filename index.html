@@ -479,6 +479,7 @@ auth && onAuthStateChanged(auth, async u => {
   renderMe();
   listenDMs();
   listenFriends();
+  setTimeout(handleInviteParam, 1200);
   onSnapshot(query(collection(db, 'servers'), where('members', 'array-contains', u.uid)), snap => {
     servers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderRail();
@@ -588,9 +589,29 @@ function addServer() {
     close();
     const i = await getDoc(doc(db, 'invites', c));
     if (!i.exists()) return alert('Esse código de convite não existe.');
+    if (i.data().gid) return joinGroup(i.data().gid, c);
     await updateDoc(doc(db, 'servers', i.data().sid), { members: arrayUnion(me.uid) });
     openServer(i.data().sid);
   };
+}
+async function joinGroup(gid, code) {
+  if (dms.find(d => d.id === gid)) { openHome(); return openDM(gid); }
+  try { await updateDoc(doc(db, 'dms', gid), { members: arrayUnion(me.uid), inv: code }); }
+  catch (e) { console.warn(e); return alert('Não foi possível entrar. O grupo pode estar cheio (10 pessoas) ou o convite foi revogado.'); }
+  openHome();
+  for (let k = 0; k < 20 && !dms.find(d => d.id === gid); k++) await new Promise(r => setTimeout(r, 250));
+  if (dms.find(d => d.id === gid)) openDM(gid);
+}
+async function handleInviteParam() {
+  const c = new URLSearchParams(location.search).get('convite');
+  if (!c) return;
+  const u = new URL(location.href); u.searchParams.delete('convite'); history.replaceState(null, '', u);
+  try {
+    const i = await getDoc(doc(db, 'invites', c));
+    if (!i.exists()) return alert('Esse convite não existe mais.');
+    if (i.data().gid) { if (confirm('Entrar no grupo pelo convite?')) joinGroup(i.data().gid, c); }
+    else if (confirm('Entrar no servidor pelo convite?')) { await updateDoc(doc(db, 'servers', i.data().sid), { members: arrayUnion(me.uid) }); openServer(i.data().sid); }
+  } catch (e) { console.warn(e); alert('Não foi possível usar esse convite.'); }
 }
 
 function openServer(id) {
@@ -1023,29 +1044,57 @@ async function openDM(uid) {
     showTyp();
   });
 }
+const GCOLS = ['#6c5cff', '#ff7a59', '#3ddc97', '#e8e36a', '#ff5d8f', '#4cc9f0', '#9b5de5'];
 async function newGroup() {
-  const pick = new Map(), chosen = new Set();
-  let ph = '';
-  const fill = () => fr.filter(f => f.status === 'accepted').forEach(f => { const o = f.members.find(x => x !== me.uid); if (uc[o] && uc[o].name) pick.set(o, uc[o]); });
-  fill();
-  modal(`<h3>Novo grupo privado</h3><div class="row" style="justify-content:flex-start;gap:10px"><span id="gpv">${av('G', '#6c5cff', 48)}</span><button class="btn ghost" id="gp0">🖼️ Foto do grupo (opcional)</button></div><input id="gn" maxlength="30" placeholder="Nome do grupo (opcional)"><div id="gl" style="max-height:34vh;overflow:auto"></div><small class="mute">Escolha 2 amigos ou mais (até 9). Eles entram sem precisar aceitar.</small><div class="row"><button class="btn ghost" id="mx">Cancelar</button><button class="btn" id="gok">Criar grupo</button></div>`);
-  const draw = () => { $('#gl') && ($('#gl').innerHTML = [...pick.values()].map(u => `<label class="chn"><input type="checkbox" data-g="${u.id}" ${chosen.has(u.id) ? 'checked' : ''} style="width:auto"> ${av(u.name, u.color, 28, u.photo)} ${esc(u.name)}</label>`).join('') || '<p class="mute">Você ainda não tem amigos. Adicione alguém em 👥 Amigos.</p>'); };
-  draw(); setTimeout(() => { fill(); draw(); }, 600);
-  $('#mx').onclick = close;
-  $('#gp0').onclick = async () => { const u = await uplData(192, 192); if (u) { ph = u; $('#gpv').innerHTML = av('G', '#6c5cff', 48, ph); } };
-  $('#gl').onchange = e => { const i = e.target.dataset.g; if (i) e.target.checked ? chosen.add(i) : chosen.delete(i); };
-  $('#gok').onclick = async () => {
-    if (chosen.size < 2) return alert('Escolha pelo menos 2 amigos.');
-    if (chosen.size > 9) return alert('O grupo pode ter até 10 pessoas.');
-    const data = { group: true, owner: me.uid, members: [me.uid, ...chosen], photo: ph, at: Date.now(),
-      name: $('#gn').value.trim() || [prof.name, ...[...chosen].map(x => uc[x].name)].join(', ').slice(0, 30) };
-    const r = await addDoc(collection(db, 'dms'), data);
-    dms.unshift({ id: r.id, ...data }); close(); openDM(r.id);
+  const st = { step: 1, name: '', desc: '', photo: '', color: GCOLS[0], chosen: new Set(), q: '' };
+  const friends = () => fr.filter(f => f.status === 'accepted').map(f => f.members.find(x => x !== me.uid)).filter(o => uc[o] && uc[o].name).map(o => ({ id: o, ...uc[o] }));
+  const autoName = () => [prof.name, ...[...st.chosen].map(x => (uc[x] || {}).name)].join(', ').slice(0, 30);
+  const shownName = () => st.name.trim() || (st.chosen.size ? autoName() : 'Novo grupo');
+  const dots = () => `<div class="row" style="justify-content:center;gap:6px;padding:0">${[1, 2, 3].map(i => `<i style="width:${i === st.step ? 22 : 8}px;height:8px;border-radius:8px;background:${i <= st.step ? '#6c5cff' : '#fff3'};transition:.2s"></i>`).join('')}</div>`;
+  const head = () => `<div style="height:72px;border-radius:12px;background:linear-gradient(135deg,${st.color},#0007)"></div><div style="margin:-34px 0 0 14px;width:68px">${av(shownName(), st.color, 68, st.photo)}</div>`;
+  const list = () => {
+    const q = st.q.trim().toLowerCase();
+    const l = friends().filter(u => !q || (u.name || '').toLowerCase().includes(q) || (u.username || '').toLowerCase().includes(q));
+    $('#gl').innerHTML = l.map(u => `<label class="chn" style="cursor:pointer"><input type="checkbox" data-g="${u.id}" ${st.chosen.has(u.id) ? 'checked' : ''} style="width:auto"> ${av(u.name, u.color, 28, u.photo)} <span>${esc(u.name)}</span>${u.username ? `<small class="mute" style="margin-left:auto">@${esc(u.username)}</small>` : ''}</label>`).join('') || `<p class="mute" style="padding:8px">${friends().length ? 'Ninguém encontrado.' : 'Você ainda não tem amigos. Adicione alguém em 👥 Amigos.'}</p>`;
+    $('#gct').textContent = st.chosen.size + '/9 selecionados';
+    $('#gnx').disabled = st.chosen.size < 2;
   };
+  const draw = () => {
+    let h = '';
+    if (st.step === 1) h = `<h3>Novo grupo · Identidade</h3>${dots()}${head()}<div class="row" style="justify-content:flex-start"><button class="btn ghost" id="gp0">🖼️ ${st.photo ? 'Trocar foto' : 'Foto do grupo'}</button>${st.photo ? '<button class="btn ghost" id="gpr">Remover</button>' : ''}</div><input id="gn" maxlength="30" placeholder="Nome do grupo (opcional)" value="${esc(st.name)}"><input id="gd" maxlength="80" placeholder="Descrição (opcional)" value="${esc(st.desc)}"><div class="row" style="justify-content:flex-start;gap:8px">${GCOLS.map(c => `<i data-gc="${c}" style="width:28px;height:28px;border-radius:50%;background:${c};cursor:pointer;outline:${c === st.color ? '3px solid #fff' : 'none'}"></i>`).join('')}</div><div class="row"><button class="btn ghost" id="mx">Cancelar</button><button class="btn" id="gnx">Próximo</button></div>`;
+    if (st.step === 2) h = `<h3>Novo grupo · Membros</h3>${dots()}<input id="gq" placeholder="Buscar amigos…" value="${esc(st.q)}"><div id="gl" style="max-height:34vh;overflow:auto"></div><small class="mute" id="gct"></small><small class="mute">Escolha 2 amigos ou mais (até 9). Eles entram sem precisar aceitar.</small><div class="row"><button class="btn ghost" id="gbk">Voltar</button><button class="btn" id="gnx">Próximo</button></div>`;
+    if (st.step === 3) h = `<h3>Novo grupo · Revisão</h3>${dots()}${head()}<h3 style="margin:6px 0 0">${esc(shownName())}</h3>${st.desc ? `<p class="mute" style="margin:0">${esc(st.desc)}</p>` : ''}<small class="mute">${st.chosen.size + 1} pessoas</small><div style="display:flex;flex-wrap:wrap;gap:8px">${[me.uid, ...st.chosen].map(x => { const u = uc[x] || {}; return `<span class="chn" style="padding:4px 10px">${av(u.name, u.color, 22, u.photo)} ${esc(u.name || '')}${x === me.uid ? ' 👑' : ''}</span>`; }).join('')}</div><div class="row"><button class="btn ghost" id="gbk">Voltar</button><button class="btn" id="gok">Criar grupo</button></div>`;
+    modal(h);
+    const card = $('#modal .card');
+    if ($('#mx')) $('#mx').onclick = close;
+    if ($('#gbk')) $('#gbk').onclick = () => { st.step--; draw(); };
+    if (st.step === 1) {
+      $('#gn').oninput = e => { st.name = e.target.value; };
+      $('#gd').oninput = e => { st.desc = e.target.value; };
+      $('#gp0').onclick = async () => { const u = await uplData(192, 192); if (u) { st.photo = u; draw(); } };
+      if ($('#gpr')) $('#gpr').onclick = () => { st.photo = ''; draw(); };
+      card.onclick = e => { const c = e.target.closest('[data-gc]'); if (c) { st.color = c.dataset.gc; draw(); } };
+      $('#gnx').onclick = () => { st.step = 2; draw(); };
+    }
+    if (st.step === 2) {
+      list();
+      $('#gq').oninput = e => { st.q = e.target.value; list(); };
+      $('#gl').onchange = e => { const i = e.target.dataset.g; if (!i) return; if (e.target.checked) { if (st.chosen.size >= 9) { e.target.checked = false; return alert('O grupo pode ter até 10 pessoas.'); } st.chosen.add(i); } else st.chosen.delete(i); list(); };
+      $('#gnx').onclick = () => { st.step = 3; draw(); };
+    }
+    if (st.step === 3) $('#gok').onclick = async () => {
+      $('#gok').disabled = true;
+      const data = { group: true, owner: me.uid, members: [me.uid, ...st.chosen], photo: st.photo, color: st.color, desc: st.desc.trim(), at: Date.now(), name: shownName() };
+      try { const r = await addDoc(collection(db, 'dms'), data); dms.unshift({ id: r.id, ...data }); close(); openDM(r.id); }
+      catch (e) { console.warn(e); $('#gok').disabled = false; alert('Não foi possível criar o grupo. Confira as regras do Firestore.'); }
+    };
+  };
+  draw();
+  setTimeout(() => { if (st.step === 2 && $('#gl')) list(); }, 600);
 }
 function renderGroupCard() {
   const g = dms.find(d => d.id === DM.id); if (!g) return;
-  $('#mem').innerHTML = `<div class="pc"><div class="pbn" style="background:linear-gradient(135deg,#6c5cff,#ff7a59)"></div><div class="pav">${av(g.name, '#6c5cff', 76, g.photo)}</div><h3>${esc(g.name)}</h3><small class="mute">${g.members.length} pessoas</small><div class="row" style="justify-content:center;padding:10px"><button class="btn" data-g="opts">⚙️ Opções do grupo</button></div></div><h4>Membros</h4>` +
+  $('#mem').innerHTML = `<div class="pc"><div class="pbn" style="background:linear-gradient(135deg,${g.color || '#6c5cff'},#ff7a59)"></div><div class="pav">${av(g.name, g.color || '#6c5cff', 76, g.photo)}</div><h3>${esc(g.name)}</h3><small class="mute">${g.members.length} pessoas</small>${g.desc ? `<p>${esc(g.desc)}</p>` : ''}<div class="row" style="justify-content:center;padding:10px"><button class="btn" data-g="opts">⚙️ Opções do grupo</button></div></div><h4>Membros</h4>` +
     g.members.map(x => { const u = uc[x] || {}; return `<div class="mu" data-u="${x}">${av(u.name || '?', u.color || '#666', 34, u.photo)}<span>${esc(u.name || '…')}${x === g.owner ? ' 👑' : ''}</span></div>`; }).join('');
 }
 $('#mem').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) grpAct(b.dataset.g); });
@@ -1085,26 +1134,37 @@ async function leaveGroup(g) {
 }
 function groupOpts(g) {
   const r = doc(db, 'dms', g.id), own = g.owner === me.uid;
-  let ph = g.photo || '';
+  let ph = g.photo || '', gc = g.color || '#6c5cff';
   const rows = g.members.map(x => { const u = uc[x] || {}; return `<div class="chn" style="cursor:default">${av(u.name || '?', u.color || '#666', 30, u.photo)}<span>${esc(u.name || '…')}${x === g.owner ? ' 👑' : ''}${x === me.uid ? ' (você)' : ''}</span>${own && x !== me.uid ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn ghost" data-go="own:${x}" title="Tornar dono">👑</button><button class="btn bad" data-go="kick:${x}" title="Remover do grupo">✕</button></span>` : ''}</div>`; }).join('');
-  modal(`<h3>Opções do grupo</h3><div class="row" style="justify-content:flex-start;gap:12px"><span id="gov">${av(g.name, '#6c5cff', 64, ph)}</span><div style="display:grid;gap:6px;flex:1"><input id="gon" maxlength="30" value="${esc(g.name)}"><div class="row" style="justify-content:flex-start"><button class="btn ghost" id="gop">🖼️ Trocar foto</button><button class="btn ghost" id="gor">Remover foto</button></div></div></div><h4>Membros (${g.members.length}/10)</h4><div style="max-height:30vh;overflow:auto">${rows}</div><div class="row" style="justify-content:flex-start"><button class="btn ghost" data-go="add">➕ Adicionar amigo</button></div><div class="row"><button class="btn bad" data-go="leave">Sair do grupo</button>${own ? '<button class="btn bad" data-go="del">🗑️ Excluir grupo</button>' : ''}<button class="btn" id="gsv">Salvar</button></div>`);
-  const card = $('#modal .card'), pv = () => { $('#gov').innerHTML = av($('#gon').value || g.name, '#6c5cff', 64, ph); };
+  modal(`<h3>Opções do grupo</h3><div class="row" style="justify-content:flex-start;gap:12px"><span id="gov">${av(g.name, '#6c5cff', 64, ph)}</span><div style="display:grid;gap:6px;flex:1"><input id="gon" maxlength="30" value="${esc(g.name)}"><input id="god" maxlength="80" placeholder="Descrição" value="${esc(g.desc || '')}"><div class="row" style="justify-content:flex-start;gap:6px">${GCOLS.map(c => `<i data-gc="${c}" style="width:22px;height:22px;border-radius:50%;background:${c};cursor:pointer;outline:${c === gc ? '2px solid #fff' : 'none'}"></i>`).join('')}</div><div class="row" style="justify-content:flex-start"><button class="btn ghost" id="gop">🖼️ Trocar foto</button><button class="btn ghost" id="gor">Remover foto</button></div></div></div><h4>Membros (${g.members.length}/10)</h4><div style="max-height:30vh;overflow:auto">${rows}</div><div class="row" style="justify-content:flex-start"><button class="btn ghost" data-go="add">➕ Adicionar amigo</button><button class="btn ghost" data-go="link">🔗 Copiar link de convite</button>${own && g.code ? '<button class="btn ghost" data-go="revoke">🚫 Revogar link</button>' : ''}</div><div class="row"><button class="btn bad" data-go="leave">Sair do grupo</button>${own ? '<button class="btn bad" data-go="del">🗑️ Excluir grupo</button>' : ''}<button class="btn" id="gsv">Salvar</button></div>`);
+  const card = $('#modal .card'), pv = () => { $('#gov').innerHTML = av($('#gon').value || g.name, gc, 64, ph); };
   $('#gop').onclick = async () => { const u = await uplData(192, 192); if (u) { ph = u; pv(); } };
   $('#gor').onclick = () => { ph = ''; pv(); };
   $('#gsv').onclick = async () => {
     const n = $('#gon').value.trim() || g.name;
-    try { await updateDoc(r, { name: n, photo: ph }); g.name = n; g.photo = ph; close(); openDM(g.id); }
+    try { const d = $('#god').value.trim(); await updateDoc(r, { name: n, photo: ph, desc: d, color: gc }); g.name = n; g.photo = ph; g.desc = d; g.color = gc; close(); openDM(g.id); }
     catch (e) { console.warn(e); alert('Não foi possível salvar.'); }
   };
   card.onclick = async e => {
+    const sw = e.target.closest('[data-gc]');
+    if (sw) { gc = sw.dataset.gc; card.querySelectorAll('[data-gc]').forEach(x => x.style.outline = x === sw ? '2px solid #fff' : 'none'); pv(); return; }
     const b = e.target.closest('[data-go]'); if (!b) return;
     const [a, x] = b.dataset.go.split(':');
     try {
+      if (a === 'link') {
+        let code = g.code;
+        if (!code) { code = Math.random().toString(36).slice(2, 10); await setDoc(doc(db, 'invites', code), { gid: g.id }); await updateDoc(r, { code }); g.code = code; }
+        const url = location.origin + location.pathname + '?convite=' + code;
+        try { await navigator.clipboard.writeText(url); b.textContent = '✅ Link copiado'; setTimeout(() => { b.textContent = '🔗 Copiar link de convite'; }, 1500); }
+        catch { prompt('Copie o link de convite:', url); }
+        return;
+      }
+      if (a === 'revoke' && confirm('Revogar o link? Quem ainda não entrou não poderá mais usar.')) { await deleteDoc(doc(db, 'invites', g.code)); await updateDoc(r, { code: '' }); g.code = ''; return groupOpts(g); }
       if (a === 'add') { close(); return grpAct('add'); }
       if (a === 'leave') return leaveGroup(g);
       if (a === 'kick' && confirm('Remover ' + ((uc[x] || {}).name || 'essa pessoa') + ' do grupo?')) { await updateDoc(r, { members: arrayRemove(x) }); g.members = g.members.filter(m => m !== x); groupOpts(g); }
       if (a === 'own' && confirm('Passar a coroa para ' + ((uc[x] || {}).name || 'essa pessoa') + '?')) { await updateDoc(r, { owner: x }); g.owner = x; groupOpts(g); }
-      if (a === 'del' && confirm('Excluir o grupo para todos? Isso não pode ser desfeito.')) { if (DM && DM.id === g.id) DM = null; await deleteDoc(r); close(); openHome(); }
+      if (a === 'del' && confirm('Excluir o grupo para todos? Isso não pode ser desfeito.')) { if (DM && DM.id === g.id) DM = null; if (g.code) await deleteDoc(doc(db, 'invites', g.code)).catch(() => {}); await deleteDoc(r); close(); openHome(); }
     } catch (err) { console.warn(err); alert('Não foi possível. Publique as novas regras do Firestore (firestore.rules).'); }
   };
 }
