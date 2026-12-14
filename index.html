@@ -84,6 +84,8 @@ main{position:relative;display:flex;flex-direction:column;min-width:0;background
 .pc h3,.pc p,.pc small{display:block;padding:0 14px;margin-top:6px}
 .wl{height:100%;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:20px}.wl .logo{font-size:40px}.wl p{max-width:340px;line-height:1.5}
 #sh span{display:flex;gap:6px;align-items:center}#sh button{font-size:18px}
+.bd{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;display:grid;place-items:center;padding:0 5px;border:2px solid var(--bg3);text-transform:none}.bd2{margin-left:auto;background:var(--bad);color:#fff;border-radius:10px;font-size:12px;padding:0 7px}
+#sh span{display:flex;gap:6px;align-items:center}#sh button{font-size:18px}
 .ce{height:1.4em;vertical-align:-.3em}.fl{display:block;width:max-content;max-width:100%;margin-top:6px;padding:8px 12px;border-radius:10px;background:var(--bg2);color:#6fc3ff;text-decoration:none}
 #modal,#pop{position:fixed;inset:0;display:none;z-index:100}#modal.on{display:grid;place-items:center;background:#000c}#pop.on{display:block}
 #modal.on .card{animation:pop .18s ease-out;position:relative;z-index:1;max-height:92vh;overflow:auto}
@@ -165,6 +167,29 @@ html.phone,.phone body,.phone #app{height:var(--vh,100dvh)}
 .cb{margin-left:auto;font-size:18px;padding:6px 10px;border-radius:10px;background:var(--hov)}.cb+.pho{margin-left:8px!important}
 #ch{order:-2}#stage.dmcall{flex:none;height:44%;order:-1;border-bottom:1px solid var(--line)}
 .phone #stage.dmcall{height:46%}
+/* telefone v2 */
+html{-webkit-tap-highlight-color:transparent}body{overscroll-behavior:none}button,a,input,textarea,select{touch-action:manipulation}
+#tabs,#callpill{display:none}
+.phone{--tabh:calc(62px + env(safe-area-inset-bottom))}
+.phone #tabs{display:flex;position:fixed;left:0;right:0;bottom:0;height:var(--tabh);padding-bottom:env(safe-area-inset-bottom);background:#0d0e14;border-top:1px solid var(--line);z-index:30}
+.phone #tabs button{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:500;color:var(--mu)}
+.phone #tabs button span{font-size:23px;line-height:1;transition:transform .15s}
+.phone #tabs button.on{color:var(--acc)}.phone #tabs button.on span{transform:translateY(-2px) scale(1.14)}
+.phone #tabs [data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;display:grid;place-items:center;padding:0 5px}
+.phone main{padding-bottom:var(--tabh)}
+.phone body.chat:not(.nav) #tabs,.phone body.kb #tabs,.phone body.mem #tabs{display:none}
+.phone body.chat:not(.nav) main,.phone body.kb main{padding-bottom:0}
+.phone #side{bottom:var(--tabh)}
+.phone #menu{font-size:0;width:40px;height:40px;padding:0;border-radius:50%}.phone #menu::before{content:"←";font-size:20px}
+.phone #ch{gap:8px}.phone #ch .cb,.phone #ch .pho{width:40px;height:40px;padding:0;display:grid;place-items:center;border-radius:50%;margin-left:0}.phone #ch .cb{margin-left:auto}
+.phone .tx{font-size:16px}.phone .mb b{font-size:16px}.phone .m .av{width:36px!important;height:36px!important}.phone .m .sp0{width:36px}
+.phone #comp .send{width:46px;height:46px}.phone #comp textarea{font-size:16px;min-height:46px}
+.phone #modal .card::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:#ffffff26;margin:-14px auto 6px}
+.phone #msgs .mu{padding:10px 6px}.phone #msgs .btn{padding:10px 13px}.phone #msgs h2{font-size:22px}
+.phone #sctl{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;justify-content:flex-start}.phone #sctl button{flex:none}
+.phone #callpill.on{display:flex;position:fixed;left:10px;right:10px;top:calc(64px + env(safe-area-inset-top));z-index:15;gap:8px;background:#1f7a55;border-radius:16px;padding:6px;box-shadow:0 8px 24px #000a}
+.phone body.nav #callpill{display:none}
+#callpill button{padding:10px 14px;border-radius:12px;background:#0003;font-weight:600}#callpill [data-pill]{flex:1;text-align:left}
 </style></head><body>
 <div id="auth"><div class="card"><div class="logo"><i></i>Resenha</div><p class="mute">Servidores, chat e salas de voz para a sua galera.</p>
 <div id="cfgwarn"></div><input id="em" type="email" placeholder="E-mail" autocomplete="email"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password">
@@ -403,6 +428,7 @@ let jTok = 0;
 let home = false, DM = null, dms = [], sel = null;
 const uc = {};
 const dism = {};
+let fr = [], frN = 0;
 const loadUsers = ids => ids.forEach(x => { if (!uc[x]) { uc[x] = {}; getDoc(doc(db, 'users', x)).then(s => { uc[x] = { id: x, ...s.data() }; if (home) renderSide(); if (home && DM && DM.group) renderDMCard(); }).catch(() => {}); } });
 const un = k => { if (U[k]) { U[k](); U[k] = null; } };
 
@@ -452,6 +478,7 @@ auth && onAuthStateChanged(auth, async u => {
   setInterval(beat, 30000);
   renderMe();
   listenDMs();
+  listenFriends();
   onSnapshot(query(collection(db, 'servers'), where('members', 'array-contains', u.uid)), snap => {
     servers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderRail();
@@ -519,7 +546,7 @@ const pickEmoji = (e, cb) => {
 
 // ---------- servers ----------
 function renderRail() {
-  $('#rail').innerHTML = `<button class="srv home ${home ? 'on' : ''}" id="homebtn" title="Mensagens diretas">💬</button><div class="sep"></div>` +
+  $('#rail').innerHTML = `<button class="srv home ${home ? 'on' : ''}" id="homebtn" title="Mensagens diretas">💬${frN ? `<b class="bd">${frN}</b>` : ''}</button><div class="sep"></div>` +
     servers.map(s => `<button class="srv ${s.id === S && !home ? 'on' : ''}" data-s="${s.id}" title="${esc(s.name)}">${esc(s.name.slice(0, 2))}</button>`).join('') +
     '<button class="srv add" id="addsrv" title="Adicionar um servidor">+</button>';
 }
@@ -633,8 +660,9 @@ $('#sh').onclick = async e => {
 };
 
 $('#chans').onclick = async e => {
-  const b = e.target.closest('[data-add],[data-del],[data-c],[data-dm]');
+  const b = e.target.closest('[data-add],[data-del],[data-c],[data-dm],[data-fr]');
   if (!b) return;
+  if (b.dataset.fr) { openHome(); document.body.classList.remove('nav'); return; }
   if (b.dataset.dm) {
     openDM(b.dataset.dm);
     document.body.classList.remove('nav');
@@ -828,10 +856,10 @@ function card(u) {
   if (!u) return;
   const s = ST[stOf(u)];
   modal(`<div style="margin:-28px -28px 0;height:90px;border-radius:18px 18px 0 0;background:${u.banner ? `url(${esc(u.banner)}) center/cover` : u.color}"></div>
-    <div style="margin-top:-52px;width:max-content;border:5px solid var(--bg2);border-radius:50%">${av(u.name, u.color, 80, u.photo)}</div><h3 style="${nc(u.color)}">${esc(u.name)}</h3><small class="mute">${u.username ? '@' + esc(u.username) + ' · ' : ''}${s[0]}</small>${u.bio ? `<p>${esc(u.bio)}</p>` : ''}<div class="row"><button class="btn ghost" id="mx">Fechar</button>${u.id !== me.uid ? '<button class="btn" id="dmb">💬 Enviar mensagem</button>' : ''}</div>`);
+    <div style="margin-top:-52px;width:max-content;border:5px solid var(--bg2);border-radius:50%">${av(u.name, u.color, 80, u.photo)}</div><h3 style="${nc(u.color)}">${esc(u.name)}</h3><small class="mute">${u.username ? '@' + esc(u.username) + ' · ' : ''}${s[0]}</small>${u.bio ? `<p>${esc(u.bio)}</p>` : ''}<div class="row"><button class="btn ghost" id="mx">Fechar</button>${u.id !== me.uid ? `<button class="btn" id="dmb">${frLabel(u.id)}</button>` : ''}</div>`);
   $('#mx').onclick = close;
   const dmb = $('#dmb');
-  if (dmb) dmb.onclick = () => openDM(u.id);
+  if (dmb) dmb.onclick = () => frAct(u.id);
 }
 
 // ---------- chamadas nas mensagens diretas (com toque) ----------
@@ -942,15 +970,17 @@ function openHome() {
   $('#stage').style.display = 'none';
   $('#msgs').innerHTML = '<div class="wl"><div class="logo"><i></i>Mensagens</div><p class="mute">Escolha uma conversa à esquerda, ou clique no perfil de alguém<br>e use "Enviar mensagem".</p></div>';
   $('#mem').innerHTML = '';
+  renderFriends();
+  renderFriends();
 }
 function renderDMs() {
   $('#sh').innerHTML = '<b>Mensagens diretas</b><span><button data-h="newgrp" title="Novo grupo privado">＋</button><button data-h="back" class="bk">✕</button></span>';
   const on = d => DM && DM.id === d.id ? 'on' : '';
-  $('#chans').innerHTML = dms.length ? dms.map(d => {
+  $('#chans').innerHTML = `<div class="chn ${home && !DM ? 'on' : ''}" data-fr="1"><span>👥</span>Amigos${frN ? `<b class="bd2">${frN}</b>` : ''}</div>` + (dms.length ? dms.map(d => {
     if (d.group) return `<div class="chn ${on(d)}" data-dm="${d.id}">${av(d.name, '#6c5cff', 30, d.photo)}<span>${esc(d.name)}</span><small class="mute" style="margin-left:auto">${d.members.length}</small></div>`;
     const o = d.members.find(x => x !== me.uid), u = uc[o] || {};
     return `<div class="chn ${on(d)}" data-dm="${o}">${av(u.name || '?', u.color || '#666', 30, u.photo)}<span>${esc(u.name || '…')}</span></div>`;
-  }).join('') : '<p class="mute" style="padding:14px">Nenhuma conversa ainda. Clique no perfil de alguém ou use ＋ para criar um grupo privado.</p>';
+  }).join('') : '<p class="mute" style="padding:14px">Nenhuma conversa ainda. Adicione amigos em 👥 Amigos ou use ＋ para criar um grupo privado.</p>');
   renderVbar();
 }
 function renderDMCard() {
@@ -960,6 +990,7 @@ function renderDMCard() {
 }
 async function openDM(uid) {
   if (uid === me.uid) return;
+  if (!dms.find(d => d.id === uid && d.group) && frStatus(uid) !== 'accepted' && !dms.find(d => d.id === pairId(uid))) { alert('Só dá para conversar com amigos. Envie um pedido de amizade pelo perfil da pessoa!'); return; }
   close(); document.body.classList.remove('mem'); leaveServerView();
   const g = dms.find(d => d.id === uid && d.group);
   let id = uid;
@@ -993,24 +1024,15 @@ async function openDM(uid) {
 }
 async function newGroup() {
   const pick = new Map(), chosen = new Set();
-  dms.filter(d => !d.group).forEach(d => { const o = d.members.find(x => x !== me.uid); if (uc[o] && uc[o].name) pick.set(o, uc[o]); });
-  modal(`<h3>Novo grupo privado</h3><input id="gn" maxlength="30" placeholder="Nome do grupo (opcional)"><div style="display:flex;gap:8px"><input id="gu" placeholder="Adicionar por @usuário" autocapitalize="off" autocomplete="off"><button class="btn ghost" id="ga">Adicionar</button></div><div id="gl" style="max-height:30vh;overflow:auto"></div><small class="mute">Escolha 2 pessoas ou mais (até 9). Elas entram sem precisar aceitar.</small><div class="row"><button class="btn ghost" id="mx">Cancelar</button><button class="btn" id="gok">Criar grupo</button></div>`);
-  const draw = () => { $('#gl').innerHTML = [...pick.values()].map(u => `<label class="chn"><input type="checkbox" data-g="${u.id}" ${chosen.has(u.id) ? 'checked' : ''} style="width:auto"> ${av(u.name, u.color, 28, u.photo)} ${esc(u.name)}</label>`).join('') || '<p class="mute">Adicione pessoas pelo @usuário.</p>'; };
-  draw();
+  const fill = () => fr.filter(f => f.status === 'accepted').forEach(f => { const o = f.members.find(x => x !== me.uid); if (uc[o] && uc[o].name) pick.set(o, uc[o]); });
+  fill();
+  modal(`<h3>Novo grupo privado</h3><input id="gn" maxlength="30" placeholder="Nome do grupo (opcional)"><div id="gl" style="max-height:34vh;overflow:auto"></div><small class="mute">Escolha 2 amigos ou mais (até 9). Eles entram sem precisar aceitar.</small><div class="row"><button class="btn ghost" id="mx">Cancelar</button><button class="btn" id="gok">Criar grupo</button></div>`);
+  const draw = () => { $('#gl') && ($('#gl').innerHTML = [...pick.values()].map(u => `<label class="chn"><input type="checkbox" data-g="${u.id}" ${chosen.has(u.id) ? 'checked' : ''} style="width:auto"> ${av(u.name, u.color, 28, u.photo)} ${esc(u.name)}</label>`).join('') || '<p class="mute">Você ainda não tem amigos. Adicione alguém em 👥 Amigos.</p>'); };
+  draw(); setTimeout(() => { fill(); draw(); }, 600);
   $('#mx').onclick = close;
   $('#gl').onchange = e => { const i = e.target.dataset.g; if (i) e.target.checked ? chosen.add(i) : chosen.delete(i); };
-  $('#ga').onclick = async () => {
-    const n = $('#gu').value.trim().toLowerCase().replace(/^@/, ''); if (!n) return;
-    try {
-      const s = await getDoc(doc(db, 'usernames', n));
-      if (!s.exists()) return alert('Usuário não encontrado.');
-      const id = s.data().uid; if (id === me.uid) return;
-      const us = await getDoc(doc(db, 'users', id));
-      uc[id] = { id, ...us.data() }; pick.set(id, uc[id]); chosen.add(id); $('#gu').value = ''; draw();
-    } catch (e) { alert('Não foi possível buscar o usuário.'); }
-  };
   $('#gok').onclick = async () => {
-    if (chosen.size < 2) return alert('Escolha pelo menos 2 pessoas.');
+    if (chosen.size < 2) return alert('Escolha pelo menos 2 amigos.');
     if (chosen.size > 9) return alert('O grupo pode ter até 10 pessoas.');
     const data = { group: true, owner: me.uid, members: [me.uid, ...chosen], photo: '', at: Date.now(),
       name: $('#gn').value.trim() || [prof.name, ...[...chosen].map(x => uc[x].name)].join(', ').slice(0, 30) };
@@ -1043,11 +1065,69 @@ async function grpAct(a) {
     if (g.members.length >= 10) return alert('O grupo já tem 10 pessoas.');
     const s = await getDoc(doc(db, 'usernames', n));
     if (!s.exists()) return alert('Usuário não encontrado.');
+    if (frStatus(s.data().uid) !== 'accepted') return alert('Só dá para adicionar amigos ao grupo.');
     if (g.members.includes(s.data().uid)) return alert('Essa pessoa já está no grupo.');
     await updateDoc(r, { members: arrayUnion(s.data().uid) }); alert('Pessoa adicionada!');
   }
   if (a === 'leave' && confirm('Sair do grupo?')) { await updateDoc(r, { members: arrayRemove(me.uid) }); openHome(); }
 }
+
+// ---------- amigos ----------
+const pairId = o => [me.uid, o].sort().join('_');
+const frStatus = o => { const f = fr.find(x => x.id === pairId(o)); return !f ? '' : f.status === 'accepted' ? 'accepted' : f.from === me.uid ? 'out' : 'in'; };
+const frLabel = o => ({ '': '➕ Adicionar amigo', out: '⏳ Pedido enviado', in: '✅ Aceitar pedido', accepted: '💬 Enviar mensagem' })[frStatus(o)];
+function listenFriends() {
+  un('fr');
+  U.fr = onSnapshot(query(collection(db, 'friends'), where('members', 'array-contains', me.uid)), sn => {
+    fr = sn.docs.map(d => ({ id: d.id, ...d.data() }));
+    fr.forEach(f => loadUsers(f.members));
+    const n = fr.filter(f => f.status === 'pending' && f.from !== me.uid).length;
+    if (n > frN) toast('📨 Você recebeu um pedido de amizade!');
+    frN = n; renderRail();
+    if (home) { renderSide(); renderFriends(); setTimeout(renderFriends, 700); }
+  }, e => console.warn(e));
+}
+function renderFriends() {
+  if (!home || DM) return;
+  const other = f => f.members.find(x => x !== me.uid);
+  const inc = fr.filter(f => f.status === 'pending' && f.from !== me.uid), out = fr.filter(f => f.status === 'pending' && f.from === me.uid), ok = fr.filter(f => f.status === 'accepted');
+  const row = (f, btns) => { const o = other(f), u = uc[o] || {}; return `<div class="mu">${av(u.name || '?', u.color || '#666', 38, u.photo)}<span style="flex:1;min-width:0">${esc(u.name || '…')}<small class="mute" style="display:block">${u.username ? '@' + esc(u.username) : ''}</small></span>${btns(o)}</div>`; };
+  const b = (a, o, t, c = 'ghost') => `<button class="btn ${c}" data-f="${a}" data-o="${o}">${t}</button>`;
+  const sec = (t, n) => n ? `<h4 class="mute" style="margin:18px 0 6px">${t} — ${n}</h4>` : '';
+  $('#msgs').innerHTML = `<div style="padding:22px;max-width:640px;margin:auto"><h2>👥 Amigos</h2><div style="display:flex;gap:8px;margin:14px 0"><input id="fu" placeholder="Adicionar pelo @usuário" autocapitalize="off" autocomplete="off"><button class="btn" id="fadd">Enviar pedido</button></div>`
+    + sec('Pedidos recebidos', inc.length) + inc.map(f => row(f, o => b('acc', o, '✓ Aceitar', '') + b('del', o, '✕'))).join('')
+    + sec('Pedidos enviados', out.length) + out.map(f => row(f, o => b('del', o, 'Cancelar'))).join('')
+    + sec('Amigos', ok.length) + (ok.length ? ok.map(f => row(f, o => b('msg', o, '💬') + b('call', o, '📞') + b('rm', o, '🗑️'))).join('') : '<p class="mute">Você ainda não tem amigos. Adicione alguém pelo @usuário.</p>') + '</div>';
+  $('#fadd').onclick = () => frAdd($('#fu').value);
+  $('#fu').onkeydown = e => { if (e.key === 'Enter') frAdd(e.target.value); };
+}
+async function frAdd(raw) {
+  const n = (raw || '').trim().toLowerCase().replace(/^@/, ''); if (!n) return;
+  try {
+    const s = await getDoc(doc(db, 'usernames', n));
+    if (!s.exists()) return alert('Usuário não encontrado.');
+    frAct(s.data().uid, true);
+  } catch (e) { alert('Não foi possível buscar o usuário.'); }
+}
+async function frAct(o, quiet) {
+  if (o === me.uid) return alert('Esse é você 🙂');
+  const st = frStatus(o), fd = doc(db, 'friends', pairId(o)); close();
+  try {
+    if (st === 'accepted') return quiet ? alert('Vocês já são amigos.') : openDM(o);
+    if (st === 'out') return alert('Você já enviou um pedido para essa pessoa.');
+    if (st === 'in') { await updateDoc(fd, { status: 'accepted', at: Date.now() }); return alert('Agora vocês são amigos!'); }
+    await setDoc(fd, { members: [me.uid, o].sort(), from: me.uid, status: 'pending', at: Date.now() }); alert('Pedido de amizade enviado!');
+  } catch (e) { console.warn(e); alert('Não foi possível. Confira as regras do Firestore.'); }
+}
+$('#msgs').addEventListener('click', async e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  const o = b.dataset.o, a = b.dataset.f, fd = doc(db, 'friends', pairId(o));
+  if (a === 'acc') updateDoc(fd, { status: 'accepted', at: Date.now() }).catch(() => {});
+  if (a === 'del') deleteDoc(fd).catch(() => {});
+  if (a === 'rm' && confirm('Remover esta pessoa dos amigos?')) deleteDoc(fd).catch(() => {});
+  if (a === 'msg') openDM(o);
+  if (a === 'call') { await openDM(o); startCall(); }
+});
 
 // ---------- text chat ----------
 const cpath = (...x) => DM ? ['dms', DM.id, ...x] : ['servers', S, 'channels', C.id, ...x];
@@ -1648,6 +1728,53 @@ document.addEventListener('click', e => {
   renderStage(); renderVbar();
 });
 
+/* phoneUI */
+(function () {
+  const B = document.body, ph = () => document.documentElement.classList.contains('phone');
+  const t = document.createElement('nav'); t.id = 'tabs';
+  t.innerHTML = '<button data-tab="srv"><span>🏠</span>Servidores</button><button data-tab="dm"><span>💬</span>Conversas</button><button data-tab="fr"><span>👥</span>Amigos</button><button data-tab="me"><span>👤</span>Perfil</button>';
+  const p = document.createElement('div'); p.id = 'callpill';
+  B.append(t, p);
+  t.onclick = e => {
+    const b = e.target.closest('[data-tab]'); if (!b) return;
+    const k = b.dataset.tab;
+    if (k === 'srv') { if (home && S) openServer(S); B.classList.add('nav'); }
+    if (k === 'dm') { openHome(); B.classList.add('nav'); }
+    if (k === 'fr') { openHome(); B.classList.remove('nav'); }
+    if (k === 'me') { const s = document.getElementById('set'); s && s.click(); }
+  };
+  p.onclick = e => {
+    if (!e.target.closest('[data-pill]') || !V) return;
+    if (V.dm) { const g = dms.find(d => d.id === V.cid && d.group); openDM(g ? V.cid : V.cid.split('_').find(x => x !== me.uid)); }
+    else if (V.s === S && !home) openChannel(V.cid);
+    else { openServer(V.s); const id = V.cid; setTimeout(() => openChannel(id), 700); }
+    B.classList.remove('nav');
+  };
+  setInterval(() => {
+    if (!ph()) return;
+    const chat = !!(C && C.type === 'text');
+    B.classList.toggle('chat', chat);
+    const on = home ? (DM || B.classList.contains('nav') ? 'dm' : 'fr') : 'srv';
+    t.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === on && !chat));
+    t.querySelector('[data-tab="fr"]').dataset.n = (typeof frN !== 'undefined' && frN) || '';
+    const stage = document.getElementById('stage').style.display === 'flex';
+    const show = !!V && !stage;
+    p.classList.toggle('on', show);
+    const h = show ? `<button data-pill="1">${V.dm ? '📞 Em chamada' : '🔊 Em voz'} · voltar</button><button data-v="mute">${V.muted ? '🔇' : '🎙️'}</button><button data-v="end">📞 Sair</button>` : '';
+    if (p.dataset.h !== h) { p.dataset.h = h; p.innerHTML = h; }
+  }, 400);
+  document.addEventListener('focusin', e => { if (e.target.matches('input,textarea,select')) B.classList.add('kb'); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('input,textarea,select')) B.classList.remove('kb'); }, 60));
+  let x0 = 0, y0 = 0;
+  document.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!ph()) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = Math.abs(e.changedTouches[0].clientY - y0);
+    if (dy > 60 || e.target.closest('#grid,input,textarea,#rail')) return;
+    if (x0 < 28 && dx > 70) B.classList.add('nav');
+    else if (dx < -70 && B.classList.contains('nav')) B.classList.remove('nav');
+  }, { passive: true });
+})();
 addEventListener('beforeunload', () => {
   if (V && me) deleteDoc(doc(db, ...vpp(V, 'voice', me.uid))).catch(() => {});
 });
