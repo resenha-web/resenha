@@ -83,8 +83,9 @@ main{position:relative;display:flex;flex-direction:column;min-width:0;background
 .pbn{height:84px}.pav{display:flex;justify-content:center;margin-top:-38px}.pav .av{border:4px solid var(--bg)}
 .pc h3,.pc p,.pc small{display:block;padding:0 14px;margin-top:6px}
 .wl{height:100%;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:20px}.wl .logo{font-size:40px}.wl p{max-width:340px;line-height:1.5}
+#sh span{display:flex;gap:6px;align-items:center}#sh button{font-size:18px}
 .ce{height:1.4em;vertical-align:-.3em}.fl{display:block;width:max-content;max-width:100%;margin-top:6px;padding:8px 12px;border-radius:10px;background:var(--bg2);color:#6fc3ff;text-decoration:none}
-#modal,#pop{position:fixed;inset:0;display:none;z-index:100}#modal.on{display:grid;place-items:center;background:#000a;backdrop-filter:blur(6px)}#pop.on{display:block}
+#modal,#pop{position:fixed;inset:0;display:none;z-index:100}#modal.on{display:grid;place-items:center;background:#000c}#pop.on{display:block}
 #modal.on .card{animation:pop .18s ease-out;position:relative;z-index:1;max-height:92vh;overflow:auto}
 #modal .card,#modal input,#modal button{pointer-events:auto}#modal input{-webkit-user-select:text;user-select:text;caret-color:var(--acc);font-size:16px}
 @keyframes pop{from{opacity:0;transform:scale(.94) translateY(8px)}}
@@ -254,7 +255,10 @@ const cfg = {
 };
 
 // 2) SERVIDORES ICE / TURN PARA VOZ E VÍDEO
-const ICE = [{ urls: "stun:stun.l.google.com:19302" }];
+const ICE = [
+  { urls: "stun:stun.l.google.com:19302" }
+  // , { urls: "turn:SEU_HOST:443?transport=tcp", username: "USUARIO", credential: "SENHA" }  // descomente e preencha com os dados do metered.ca
+];
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -395,8 +399,11 @@ if (!cfg.apiKey.startsWith("YOUR")) {
 
 let emojis = [], me, prof, S, srv, C, servers = [], chans = [], msgs = [], mem = [], vc = {}, V = null, replyTo = null, lastType = 0, typers = [];
 const U = { vc: [] };
+let jTok = 0;
 let home = false, DM = null, dms = [], sel = null;
 const uc = {};
+const dism = {};
+const loadUsers = ids => ids.forEach(x => { if (!uc[x]) { uc[x] = {}; getDoc(doc(db, 'users', x)).then(s => { uc[x] = { id: x, ...s.data() }; if (home) renderSide(); if (home && DM && DM.group) renderDMCard(); }).catch(() => {}); } });
 const un = k => { if (U[k]) { U[k](); U[k] = null; } };
 
 // ---------- auth ----------
@@ -610,6 +617,7 @@ $('#sh').onclick = async e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.h === 'back') return document.body.classList.remove('nav');
+  if (b.dataset.h === 'newgrp') return newGroup();
   if (b.dataset.h === 'inv') {
     await navigator.clipboard.writeText(srv.code);
     b.textContent = '✅';
@@ -814,7 +822,7 @@ async function addEmoji() {
 
 $('#mem').onclick = e => {
   const r = e.target.closest('[data-u]');
-  if (r) card(mem.find(u => u.id === r.dataset.u));
+  if (r) card(mem.find(u => u.id === r.dataset.u) || uc[r.dataset.u]);
 };
 function card(u) {
   if (!u) return;
@@ -852,7 +860,7 @@ function showIncoming() {
     INC.f = 1;
     getDoc(doc(db, 'users', INC.from)).then(sn => { uc[INC.from] = { id: INC.from, ...sn.data() }; INC && showIncoming(); }).catch(() => {});
   }
-  el.innerHTML = `${av(u.name || '?', u.color || '#666', 48, u.photo)}<div class="t"><b>${esc(u.name || 'Alguém')}</b><small>está te ligando…</small></div><button class="dec" data-inc="no" title="Recusar">✕</button><button class="acc" data-inc="yes" title="Atender">📞</button>`;
+  el.innerHTML = `${av(u.name || '?', u.color || '#666', 48, u.photo)}<div class="t"><b>${esc(u.name || 'Alguém')}</b><small>${INC.grp ? 'ligou no grupo ' + esc(INC.grp) : 'está te ligando…'}</small></div><button class="dec" data-inc="no" title="Recusar">✕</button><button class="acc" data-inc="yes" title="Atender">📞</button>`;
   el.classList.add('on');
 }
 function syncStage() {
@@ -864,8 +872,10 @@ async function startCall() {
   if (!DM || !home) return;
   if (V && V.dm && V.cid === DM.id) return;
   const id = DM.id;
+  const live = (await getDocs(collection(db, 'dms', id, 'voice'))).docs.filter(d => d.id !== me.uid && Date.now() - d.data().t < 60000).length;
   await joinVoice(id, true);
   if (!V || V.cid !== id) return;
+  if (live) { syncStage(); return; }
   V.ringing = true; V.ringT0 = Date.now();
   await updateDoc(doc(db, 'dms', id), { ring: { from: me.uid, at: Date.now() } }).catch(e => console.warn(e));
   if (V && V.ringing) ringStart('out');
@@ -873,19 +883,20 @@ async function startCall() {
 }
 async function acceptCall() {
   const c = INC; INC = null; $('#inc').classList.remove('on'); ringStop();
-  await openDM(c.from);
+  await openDM(c.grp ? c.id : c.from);
   await joinVoice(c.id, true);
   updateDoc(doc(db, 'dms', c.id), { ring: null }).catch(() => {});
   syncStage();
 }
 function declineCall() {
   const c = INC; INC = null; $('#inc').classList.remove('on'); ringStop();
+  if (c.grp) { dism[c.id] = Date.now(); return; }
   updateDoc(doc(db, 'dms', c.id), { ring: { from: c.from, at: Date.now(), declined: true } }).catch(() => {});
 }
 function checkRing() {
   const now = Date.now();
-  const r = !V && dms.find(d => d.ring && !d.ring.declined && d.ring.from !== me.uid && now - d.ring.at < 45000);
-  if (r) { if (!INC || INC.id !== r.id) { INC = { id: r.id, from: r.ring.from }; showIncoming(); ringStart('in'); } }
+  const r = !V && dms.find(d => d.ring && !d.ring.declined && d.ring.from !== me.uid && now - d.ring.at < 45000 && (dism[d.id] || 0) < d.ring.at);
+  if (r) { if (!INC || INC.id !== r.id) { INC = { id: r.id, from: r.ring.from, grp: r.group ? (r.name || 'Grupo') : '' }; showIncoming(); ringStart('in'); } }
   else if (INC) { INC = null; $('#inc').classList.remove('on'); ringStop(); }
   if (V && V.dm && V.ringing) {
     const d = dms.find(x => x.id === V.cid);
@@ -905,6 +916,8 @@ function listenDMs() {
   un('dm');
   U.dm = onSnapshot(query(collection(db, 'dms'), where('members', 'array-contains', me.uid)), sn => {
     dms = sn.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at || 0) - (a.at || 0));
+    dms.forEach(d => d.group && loadUsers(d.members));
+    if (home && DM && DM.group) renderDMCard();
     dms.forEach(d => {
       const o = d.members.find(x => x !== me.uid);
       if (o && !uc[o]) {
@@ -931,45 +944,43 @@ function openHome() {
   $('#mem').innerHTML = '';
 }
 function renderDMs() {
-  $('#sh').innerHTML = '<b>Mensagens diretas</b><button data-h="back" class="bk">✕</button>';
-  $('#chans').innerHTML = dms.length
-    ? dms.map(d => {
-        const o = d.members.find(x => x !== me.uid), u = uc[o] || {};
-        return `<div class="chn ${DM && DM.id === d.id ? 'on' : ''}" data-dm="${o}">${av(u.name || '?', u.color || '#666', 30, u.photo)}<span>${esc(u.name || '…')}</span></div>`;
-      }).join('')
-    : '<p class="mute" style="padding:14px">Nenhuma conversa ainda. Clique no perfil de alguém em um servidor e escolha "Enviar mensagem".</p>';
+  $('#sh').innerHTML = '<b>Mensagens diretas</b><span><button data-h="newgrp" title="Novo grupo privado">＋</button><button data-h="back" class="bk">✕</button></span>';
+  const on = d => DM && DM.id === d.id ? 'on' : '';
+  $('#chans').innerHTML = dms.length ? dms.map(d => {
+    if (d.group) return `<div class="chn ${on(d)}" data-dm="${d.id}">${av(d.name, '#6c5cff', 30, d.photo)}<span>${esc(d.name)}</span><small class="mute" style="margin-left:auto">${d.members.length}</small></div>`;
+    const o = d.members.find(x => x !== me.uid), u = uc[o] || {};
+    return `<div class="chn ${on(d)}" data-dm="${o}">${av(u.name || '?', u.color || '#666', 30, u.photo)}<span>${esc(u.name || '…')}</span></div>`;
+  }).join('') : '<p class="mute" style="padding:14px">Nenhuma conversa ainda. Clique no perfil de alguém ou use ＋ para criar um grupo privado.</p>';
   renderVbar();
 }
 function renderDMCard() {
+  if (DM.group) return renderGroupCard();
   const u = uc[DM.other] || {}, s = ST[stOf(u)];
   $('#mem').innerHTML = `<div class="pc"><div class="pbn" style="background:${u.banner ? `url(${esc(u.banner)}) center/cover` : (u.color || '#444')}"></div><div class="pav">${av(u.name, u.color, 76, u.photo)}</div><h3 style="${nc(u.color || '#fff')}">${esc(u.name || '')}</h3><small class="mute">${u.username ? '@' + esc(u.username) + ' · ' : ''}${s[0]}</small>${u.bio ? `<p>${esc(u.bio)}</p>` : ''}</div>`;
 }
 async function openDM(uid) {
   if (uid === me.uid) return;
   close(); document.body.classList.remove('mem'); leaveServerView();
-  const pair = [me.uid, uid].sort(), id = pair.join('_');
-  try {
-    await setDoc(doc(db, 'dms', id), { members: pair, at: Date.now() }, { merge: true });
-  } catch (e) {
-    console.warn(e);
-    return alert('Não foi possível abrir a conversa. Confira as regras do Firestore.');
+  const g = dms.find(d => d.id === uid && d.group);
+  let id = uid;
+  if (!g) {
+    const pair = [me.uid, uid].sort(); id = pair.join('_');
+    try { await setDoc(doc(db, 'dms', id), { members: pair, at: Date.now() }, { merge: true }); }
+    catch (e) { console.warn(e); return alert('Não foi possível abrir a conversa. Confira as regras do Firestore.'); }
   }
-  await Promise.all(pair.map(async x => {
-    if (!uc[x] || !uc[x].name) {
-      const sn = await getDoc(doc(db, 'users', x));
-      uc[x] = { id: x, ...sn.data() };
-    }
+  await Promise.all((g ? g.members : [me.uid, uid]).map(async x => {
+    if (!uc[x] || !uc[x].name) { const sn = await getDoc(doc(db, 'users', x)); uc[x] = { id: x, ...sn.data() }; }
   }));
-  DM = { id, other: uid };
-  C = { id, type: 'text', name: uc[uid].name || 'Conversa', dm: true };
+  DM = { id, other: g ? null : uid, group: !!g };
+  C = { id, type: 'text', name: g ? g.name : (uc[uid].name || 'Conversa'), dm: true };
   renderRail(); renderSide();
-  $('#ch').innerHTML = `<button id="menu">☰</button><span>@</span>${esc(C.name)}<button id="callb" class="cb" title="Ligar">📞</button><button id="memb" class="pho">👥</button>`;
+  $('#ch').innerHTML = `<button id="menu">☰</button><span>${g ? '👥' : '@'}</span>${esc(C.name)}<button id="callb" class="cb" title="Ligar">📞</button><button id="memb" class="pho">👥</button>`;
   $('#menu').onclick = () => document.body.classList.toggle('nav');
   $('#msgs').style.display = '';
   $('#typ').style.display = $('#comp').style.display = '';
   $('#stage').style.display = 'none';
   syncStage();
-  $('#in').placeholder = 'Mensagem para @' + C.name;
+  $('#in').placeholder = 'Mensagem para ' + (g ? '' : '@') + C.name;
   renderReply(); renderDMCard();
   U.msg = onSnapshot(query(collection(db, ...cpath('messages')), orderBy('at', 'desc'), limit(60)), sn => {
     msgs = sn.docs.map(d => ({ id: d.id, ...d.data() })).reverse();
@@ -979,6 +990,63 @@ async function openDM(uid) {
     typers = sn.docs.filter(d => d.id !== me.uid).map(d => d.data());
     showTyp();
   });
+}
+async function newGroup() {
+  const pick = new Map(), chosen = new Set();
+  dms.filter(d => !d.group).forEach(d => { const o = d.members.find(x => x !== me.uid); if (uc[o] && uc[o].name) pick.set(o, uc[o]); });
+  modal(`<h3>Novo grupo privado</h3><input id="gn" maxlength="30" placeholder="Nome do grupo (opcional)"><div style="display:flex;gap:8px"><input id="gu" placeholder="Adicionar por @usuário" autocapitalize="off" autocomplete="off"><button class="btn ghost" id="ga">Adicionar</button></div><div id="gl" style="max-height:30vh;overflow:auto"></div><small class="mute">Escolha 2 pessoas ou mais (até 9). Elas entram sem precisar aceitar.</small><div class="row"><button class="btn ghost" id="mx">Cancelar</button><button class="btn" id="gok">Criar grupo</button></div>`);
+  const draw = () => { $('#gl').innerHTML = [...pick.values()].map(u => `<label class="chn"><input type="checkbox" data-g="${u.id}" ${chosen.has(u.id) ? 'checked' : ''} style="width:auto"> ${av(u.name, u.color, 28, u.photo)} ${esc(u.name)}</label>`).join('') || '<p class="mute">Adicione pessoas pelo @usuário.</p>'; };
+  draw();
+  $('#mx').onclick = close;
+  $('#gl').onchange = e => { const i = e.target.dataset.g; if (i) e.target.checked ? chosen.add(i) : chosen.delete(i); };
+  $('#ga').onclick = async () => {
+    const n = $('#gu').value.trim().toLowerCase().replace(/^@/, ''); if (!n) return;
+    try {
+      const s = await getDoc(doc(db, 'usernames', n));
+      if (!s.exists()) return alert('Usuário não encontrado.');
+      const id = s.data().uid; if (id === me.uid) return;
+      const us = await getDoc(doc(db, 'users', id));
+      uc[id] = { id, ...us.data() }; pick.set(id, uc[id]); chosen.add(id); $('#gu').value = ''; draw();
+    } catch (e) { alert('Não foi possível buscar o usuário.'); }
+  };
+  $('#gok').onclick = async () => {
+    if (chosen.size < 2) return alert('Escolha pelo menos 2 pessoas.');
+    if (chosen.size > 9) return alert('O grupo pode ter até 10 pessoas.');
+    const data = { group: true, owner: me.uid, members: [me.uid, ...chosen], photo: '', at: Date.now(),
+      name: $('#gn').value.trim() || [prof.name, ...[...chosen].map(x => uc[x].name)].join(', ').slice(0, 30) };
+    const r = await addDoc(collection(db, 'dms'), data);
+    dms.unshift({ id: r.id, ...data }); close(); openDM(r.id);
+  };
+}
+function renderGroupCard() {
+  const g = dms.find(d => d.id === DM.id); if (!g) return;
+  $('#mem').innerHTML = `<div class="pc"><div class="pbn" style="background:linear-gradient(135deg,#6c5cff,#ff7a59)"></div><div class="pav">${av(g.name, '#6c5cff', 76, g.photo)}</div><h3>${esc(g.name)}</h3><small class="mute">${g.members.length} pessoas</small><div class="row" style="justify-content:center;padding:10px"><button class="btn ghost" data-g="edit">✏️ Editar</button><button class="btn ghost" data-g="add">➕ Adicionar</button><button class="btn bad" data-g="leave">Sair</button></div></div><h4>Membros</h4>` +
+    g.members.map(x => { const u = uc[x] || {}; return `<div class="mu" data-u="${x}">${av(u.name || '?', u.color || '#666', 34, u.photo)}<span>${esc(u.name || '…')}${x === g.owner ? ' 👑' : ''}</span></div>`; }).join('');
+}
+$('#mem').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) grpAct(b.dataset.g); });
+async function grpAct(a) {
+  const g = dms.find(d => d.id === DM.id); if (!g) return;
+  const r = doc(db, 'dms', g.id);
+  if (a === 'edit') {
+    let ph = g.photo || '';
+    modal(`<h3>Editar grupo</h3><input id="gnn" maxlength="30" value="${esc(g.name)}"><div class="row" style="justify-content:flex-start"><button class="btn ghost" id="gp">🖼️ Foto do grupo</button></div><div class="row"><button class="btn ghost" id="mx">Cancelar</button><button class="btn" id="gsv">Salvar</button></div>`);
+    $('#mx').onclick = close;
+    $('#gp').onclick = async () => { const u = await uplData(192, 192); if (u) { ph = u; $('#gp').textContent = '✅ Foto'; } };
+    $('#gsv').onclick = async () => {
+      const nm = $('#gnn').value.trim() || g.name;
+      await updateDoc(r, { name: nm, photo: ph }); g.name = nm; g.photo = ph; openDM(g.id);
+    };
+  }
+  if (a === 'add') {
+    const n = ((await ask('Adicionar ao grupo', '', '@usuário', 'Adicionar')) || '').toLowerCase().replace(/^@/, '');
+    if (!n) return;
+    if (g.members.length >= 10) return alert('O grupo já tem 10 pessoas.');
+    const s = await getDoc(doc(db, 'usernames', n));
+    if (!s.exists()) return alert('Usuário não encontrado.');
+    if (g.members.includes(s.data().uid)) return alert('Essa pessoa já está no grupo.');
+    await updateDoc(r, { members: arrayUnion(s.data().uid) }); alert('Pessoa adicionada!');
+  }
+  if (a === 'leave' && confirm('Sair do grupo?')) { await updateDoc(r, { members: arrayRemove(me.uid) }); openHome(); }
 }
 
 // ---------- text chat ----------
@@ -1105,7 +1173,7 @@ $('#in').oninput = e => {
 };
 $('#snd').onclick = () => send();
 $('#emo').onclick = e => pickEmoji(e, x => { $('#in').value += x; $('#in').focus(); });
-$('#att').onclick = async () => { const d = await shrink(900); if (d && await preview(d, 'Pré-visualização')) send({ img: d }); };
+$('#att').onclick = async () => { const d = await shrink(700, 'image/jpeg', .6); if (d && await preview(d, 'Pré-visualização')) send({ img: d }); };
 $('#file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -1299,10 +1367,13 @@ const vp = (...x) => vpp(V, ...x);
 const sig = (to, type, data) => addDoc(collection(db, ...vp('signals')), { from: me.uid, to, type, data, t: Date.now() });
 
 async function joinVoice(cid, dm = false) {
+  const tok = ++jTok;
   await leaveVoice();
+  if (tok !== jTok) return;
   let raw;
   try { raw = await getMic(); }
   catch { return alert('O Resenha precisa de acesso ao microfone para entrar nos canais de voz.'); }
+  if (tok !== jTok) { raw.getTracks().forEach(t => t.stop()); return; }
   const ac = new (window.AudioContext || window.webkitAudioContext)();
   const src = ac.createMediaStreamSource(raw);
   const mg = ac.createGain();
@@ -1311,6 +1382,7 @@ async function joinVoice(cid, dm = false) {
   const out = ac.createGain();
   an.fftSize = 256;
   const ns = await nsNode(ac);
+  if (tok !== jTok) { raw.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); return; }
   if (ns) { src.connect(ns); ns.connect(mg); } else src.connect(mg);
   mg.connect(dest); mg.connect(an); out.connect(ac.destination);
   const stream = dest.stream;
@@ -1414,6 +1486,7 @@ async function leaveVoice() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   Object.values(v.peers).forEach(p => p.pc.close());
   Object.values(v.tiles).forEach(t => t.remove());
+  $('#grid').innerHTML = '';
   ringStop();
   if (v.dm && v.ringing) updateDoc(doc(db, 'dms', v.cid), { ring: null }).catch(() => {});
   await deleteDoc(doc(db, ...vpp(v, 'voice', me.uid))).catch(() => {});
@@ -1488,6 +1561,7 @@ function renderStage() {
     if (id === me.uid ? V.kind === 'scr' : V.peers[id].share) want.push(id + ':s');
   }
   for (const k in V.tiles) if (!want.includes(k)) { V.tiles[k].remove(); delete V.tiles[k]; }
+  [...g.children].forEach(el => { if (!Object.values(V.tiles).includes(el)) el.remove(); });
   for (const key of want) {
     const sh = key.endsWith(':s'), id = sh ? key.slice(0, -2) : key, own = id === me.uid;
     let t = V.tiles[key];
