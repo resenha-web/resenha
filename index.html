@@ -530,7 +530,7 @@ const ask = (title, val = '', ph = '', btn = 'OK') => new Promise(r => {
 
 const pickEmoji = (e, cb) => {
   const p = $('#pop');
-  p.innerHTML = `<div id="pe">${EM.map(x => `<button>${x}</button>`).join('')}${emojis.map(x => `<button data-n="${esc(x.name)}"><img class="ce" src="${esc(x.url)}" alt=""></button>`).join('')}<button id="newem" title="Adicionar emoji ao servidor">➕</button></div>`;
+  p.innerHTML = `<div id="pe">${EM.map(x => `<button>${x}</button>`).join('')}${emojis.map(x => `<button data-n="${esc(x.name)}"><img class="ce" src="${esc(x.url)}" alt=""></button>`).join('')}${!home && srv && srv.ownerId === me.uid ? '<button id="newem" title="Adicionar emoji ao servidor">➕</button>' : ''}</div>`;
   p.classList.add('on');
   const b = e.currentTarget.getBoundingClientRect(), pe = $('#pe');
   pe.style.left = Math.max(8, Math.min(b.left, innerWidth - 300)) + 'px';
@@ -548,7 +548,7 @@ const pickEmoji = (e, cb) => {
 // ---------- servers ----------
 function renderRail() {
   $('#rail').innerHTML = `<button class="srv home ${home ? 'on' : ''}" id="homebtn" title="Mensagens diretas">💬${frN ? `<b class="bd">${frN}</b>` : ''}</button><div class="sep"></div>` +
-    servers.map(s => `<button class="srv ${s.id === S && !home ? 'on' : ''}" data-s="${s.id}" title="${esc(s.name)}">${esc(s.name.slice(0, 2))}</button>`).join('') +
+    servers.map(s => `<button class="srv ${s.id === S && !home ? 'on' : ''}" data-s="${s.id}" title="${esc(s.name)}">${s.photo ? `<img src="${esc(s.photo)}" alt="" style="width:100%;height:100%;border-radius:inherit;object-fit:cover">` : esc(s.name.slice(0, 2))}</button>`).join('') +
     '<button class="srv add" id="addsrv" title="Adicionar um servidor">+</button>';
 }
 $('#rail').onclick = e => {
@@ -651,7 +651,7 @@ function renderSide() {
     return renderMe();
   }
   const own = srv.ownerId === me.uid;
-  $('#sh').innerHTML = `<b>${esc(srv.name)}</b><span><button data-h="inv" title="Copiar código de convite">🔗</button><button data-h="leave" title="${own ? 'Excluir servidor' : 'Sair do servidor'}">🚪</button><button data-h="back" class="bk">✕</button></span>`;
+  $('#sh').innerHTML = `<b style="display:flex;gap:8px;align-items:center;min-width:0">${av(srv.name, srv.color || '#ff7a59', 28, srv.photo)}<em style="font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(srv.name)}</em></b><span><button data-h="opts" title="Opções do servidor">⚙️</button><button data-h="inv" title="Copiar código de convite">🔗</button><button data-h="leave" title="${own ? 'Excluir servidor' : 'Sair do servidor'}">🚪</button><button data-h="back" class="bk">✕</button></span>`;
   const sec = (t, type) => `<div class="cat">${t}${own ? `<button data-add="${type}" title="Novo canal">+</button>` : ''}</div>` +
     chans.filter(c => c.type === type).map(c =>
       `<div class="chn ${C && C.id === c.id ? 'on' : ''}" data-c="${c.id}"><span>${type === 'text' ? '#' : '🔊'}</span>${esc(c.name)}${own ? `<button class="x" data-del="${c.id}">✕</button>` : ''}</div>` +
@@ -666,6 +666,7 @@ $('#sh').onclick = async e => {
   if (!b) return;
   if (b.dataset.h === 'back') return document.body.classList.remove('nav');
   if (b.dataset.h === 'newgrp') return newGroup();
+  if (b.dataset.h === 'opts') return serverOpts();
   if (b.dataset.h === 'inv') {
     await navigator.clipboard.writeText(srv.code);
     b.textContent = '✅';
@@ -720,7 +721,7 @@ const mrow = u => {
 function renderMem() {
   if (home) return;
   const on = mem.filter(u => stOf(u) !== 'invisible'), off = mem.filter(u => stOf(u) === 'invisible');
-  $('#mem').innerHTML = `<h4>Online — ${on.length}</h4>${on.map(mrow).join('')}<h4>Offline — ${off.length}</h4>${off.map(mrow).join('')}`;
+  $('#mem').innerHTML = srvCard() + `<h4>Online — ${on.length}</h4>${on.map(mrow).join('')}<h4>Offline — ${off.length}</h4>${off.map(mrow).join('')}`;
 }
 setInterval(() => mem.length && renderMem(), 30000);
 
@@ -1166,6 +1167,62 @@ function groupOpts(g) {
       if (a === 'own' && confirm('Passar a coroa para ' + ((uc[x] || {}).name || 'essa pessoa') + '?')) { await updateDoc(r, { owner: x }); g.owner = x; groupOpts(g); }
       if (a === 'del' && confirm('Excluir o grupo para todos? Isso não pode ser desfeito.')) { if (DM && DM.id === g.id) DM = null; if (g.code) await deleteDoc(doc(db, 'invites', g.code)).catch(() => {}); await deleteDoc(r); close(); openHome(); }
     } catch (err) { console.warn(err); alert('Não foi possível. Publique as novas regras do Firestore (firestore.rules).'); }
+  };
+}
+
+// ---------- opções do servidor (grupo público): só o dono altera ----------
+function srvCard() {
+  if (!srv) return '';
+  return `<div class="pc" style="margin-bottom:10px"><div class="pbn" style="background:linear-gradient(135deg,${srv.color || '#ff7a59'},#6c5cff)"></div><div class="pav">${av(srv.name, srv.color || '#ff7a59', 64, srv.photo)}</div><h3>${esc(srv.name)}</h3><small class="mute">${(srv.members || []).length} pessoas</small>${srv.desc ? `<p>${esc(srv.desc)}</p>` : ''}<div class="row" style="justify-content:center;padding:8px"><button class="btn" data-sv="opts">⚙️ Opções do servidor</button></div></div>`;
+}
+$('#mem').addEventListener('click', e => { if (e.target.closest('[data-sv]')) serverOpts(); });
+function serverOpts() {
+  const s = srv; if (!s) return;
+  loadUsers(s.members || []);
+  const r = doc(db, 'servers', S), own = s.ownerId === me.uid, ro = own ? '' : ' disabled';
+  let ph = s.photo || '', gc = s.color || '#ff7a59';
+  const rows = (s.members || []).map(x => { const u = uc[x] || mem.find(m => m.id === x) || {}; return `<div class="chn" style="cursor:default">${av(u.name || '?', u.color || '#666', 30, u.photo)}<span>${esc(u.name || '…')}${x === s.ownerId ? ' 👑' : ''}${x === me.uid ? ' (você)' : ''}</span>${own && x !== me.uid ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn ghost" data-so="own:${x}" title="Tornar dono">👑</button><button class="btn bad" data-so="kick:${x}" title="Remover do servidor">✕</button></span>` : ''}</div>`; }).join('');
+  modal(`<h3>Opções do servidor</h3>${own ? '' : '<small class="mute">Só o dono pode alterar estas opções.</small>'}<div class="row" style="justify-content:flex-start;gap:12px"><span id="sov">${av(s.name, gc, 64, ph)}</span><div style="display:grid;gap:6px;flex:1"><input id="son" maxlength="30" value="${esc(s.name)}"${ro}><input id="sod" maxlength="80" placeholder="Descrição" value="${esc(s.desc || '')}"${ro}>${own ? `<div class="row" style="justify-content:flex-start;gap:6px">${GCOLS.map(c => `<i data-sc="${c}" style="width:22px;height:22px;border-radius:50%;background:${c};cursor:pointer;outline:${c === gc ? '2px solid #fff' : 'none'}"></i>`).join('')}</div><div class="row" style="justify-content:flex-start"><button class="btn ghost" id="sop">🖼️ Trocar foto</button><button class="btn ghost" id="sor">Remover foto</button></div>` : ''}</div></div><h4>Membros (${(s.members || []).length})</h4><div style="max-height:30vh;overflow:auto">${rows}</div><div class="row" style="justify-content:flex-start"><button class="btn ghost" data-so="code">🔗 Copiar código de convite</button>${own ? '<button class="btn ghost" data-so="add">➕ Adicionar amigo</button><button class="btn ghost" data-so="regen">🔄 Novo código</button>' : ''}</div><div class="row">${own ? '<button class="btn bad" data-so="del">🗑️ Excluir servidor</button><button class="btn" id="ssv">Salvar</button>' : '<button class="btn bad" data-so="leave">Sair do servidor</button><button class="btn ghost" id="sx">Fechar</button>'}</div>`);
+  const card = $('#modal .card'), pv = () => { $('#sov').innerHTML = av($('#son').value || s.name, gc, 64, ph); };
+  if (own) {
+    $('#sop').onclick = async () => { const u = await uplData(192, 192); if (u) { ph = u; pv(); } };
+    $('#sor').onclick = () => { ph = ''; pv(); };
+    $('#ssv').onclick = async () => {
+      const n = $('#son').value.trim() || s.name, d = $('#sod').value.trim();
+      try { await updateDoc(r, { name: n, photo: ph, desc: d, color: gc }); close(); }
+      catch (e) { console.warn(e); alert('Não foi possível salvar. Só o dono pode alterar o servidor.'); }
+    };
+  } else $('#sx').onclick = close;
+  card.onclick = async e => {
+    const sw = e.target.closest('[data-sc]');
+    if (sw && own) { gc = sw.dataset.sc; card.querySelectorAll('[data-sc]').forEach(x => x.style.outline = x === sw ? '2px solid #fff' : 'none'); pv(); return; }
+    const b = e.target.closest('[data-so]'); if (!b) return;
+    const [a, x] = b.dataset.so.split(':');
+    try {
+      if (a === 'code') { try { await navigator.clipboard.writeText(s.code); b.textContent = '✅ Copiado'; } catch { prompt('Código de convite:', s.code); } return; }
+      if (a === 'leave' && confirm(`Sair de "${s.name}"?`)) { close(); await updateDoc(r, { members: arrayRemove(me.uid) }); return; }
+      if (!own) return;
+      if (a === 'kick' && confirm('Remover ' + ((uc[x] || {}).name || 'essa pessoa') + ' do servidor?')) { await updateDoc(r, { members: arrayRemove(x) }); s.members = s.members.filter(m => m !== x); serverOpts(); }
+      if (a === 'own' && confirm('Passar a coroa para ' + ((uc[x] || {}).name || 'essa pessoa') + '? Você deixa de ser o dono.')) { await updateDoc(r, { ownerId: x }); s.ownerId = x; serverOpts(); }
+      if (a === 'regen' && confirm('Gerar um novo código? O antigo deixa de funcionar.')) {
+        const code = Math.random().toString(36).slice(2, 9);
+        await setDoc(doc(db, 'invites', code), { sid: S }); await deleteDoc(doc(db, 'invites', s.code)).catch(() => {});
+        await updateDoc(r, { code }); s.code = code; alert('Novo código: ' + code);
+      }
+      if (a === 'add') {
+        close();
+        const n = ((await ask('Adicionar ao servidor', '', '@usuário', 'Adicionar')) || '').toLowerCase().replace(/^@/, '');
+        if (n) {
+          const u = await getDoc(doc(db, 'usernames', n));
+          if (!u.exists()) alert('Usuário não encontrado.');
+          else if (frStatus(u.data().uid) !== 'accepted') alert('Só dá para adicionar amigos.');
+          else if (s.members.includes(u.data().uid)) alert('Essa pessoa já está no servidor.');
+          else { await updateDoc(r, { members: arrayUnion(u.data().uid) }); alert('Pessoa adicionada!'); }
+        }
+        return serverOpts();
+      }
+      if (a === 'del' && confirm(`Excluir "${s.name}" para todos? Isso não pode ser desfeito.`)) { close(); await wipeServer(); }
+    } catch (err) { console.warn(err); alert('Não foi possível. Só o dono pode alterar o servidor (publique as novas regras do Firestore).'); }
   };
 }
 
